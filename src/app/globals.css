@@ -1,0 +1,317 @@
+:root {
+  --ink: #1f1b17;
+  --ink-soft: #4a433b;
+  --paper: #ece7df;
+  --saffron: #b9561a;
+  --glass: rgba(250, 247, 242, 0.62);
+  --glass-line: rgba(255, 255, 255, 0.7);
+  --shadow: 0 18px 50px -20px rgba(40, 28, 16, 0.45);
+  --gutter: clamp(16px, 3.2vw, 40px);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* scrolling is driven by the spacer; snapping is done by the timeline */
+html {
+  scrollbar-width: none;
+}
+html::-webkit-scrollbar {
+  display: none;
+}
+
+.experience {
+  --p: 0;
+  --card: 0;
+  --hero: 1;
+  position: relative;
+}
+
+.stage {
+  position: fixed;
+  inset: 0;
+  height: 100lvh;
+}
+.stage canvas {
+  display: block;
+  touch-action: pan-y;
+}
+
+.spacer {
+  position: relative;
+  pointer-events: none;
+}
+
+/* ---------- loader ---------- */
+.loader {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--paper);
+  font-family: var(--serif);
+  font-size: 1.4rem;
+  font-style: italic;
+  color: var(--ink-soft);
+  transition: opacity 0.9s ease 0.2s, visibility 0s linear 1.1s;
+  z-index: 20;
+}
+.loader.is-done {
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* ---------- brand ---------- */
+.brand {
+  position: fixed;
+  top: var(--gutter);
+  left: var(--gutter);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  font-size: 0.82rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  z-index: 5;
+}
+.brand-mark {
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--ink);
+  border-radius: 50% 50% 2px 2px;
+  position: relative;
+}
+.brand-mark::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -6px;
+  width: 6px;
+  height: 6px;
+  border: 1.5px solid var(--ink);
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  transform: translateX(-50%);
+}
+
+/* ---------- hero ---------- */
+.hero {
+  position: fixed;
+  left: var(--gutter);
+  bottom: calc(var(--gutter) + 64px);
+  max-width: min(560px, calc(100vw - 2 * var(--gutter)));
+  opacity: var(--hero);
+  transform: translateY(calc((1 - var(--hero)) * -24px));
+  pointer-events: none;
+  z-index: 4;
+}
+.hero-kicker {
+  margin: 0 0 14px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--saffron);
+}
+.hero h1 {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: clamp(3rem, 7.4vw, 6.4rem);
+  line-height: 0.94;
+  letter-spacing: -0.01em;
+}
+.hero h1 em {
+  color: var(--saffron);
+}
+.hero-sub {
+  margin: 20px 0 0;
+  max-width: 30em;
+  font-size: clamp(0.98rem, 1.3vw, 1.08rem);
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+.hero-cue {
+  margin: 26px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.cue-line {
+  width: 42px;
+  height: 1px;
+  background: var(--ink);
+  transform-origin: left;
+  animation: cue 2.4s ease-in-out infinite;
+}
+@keyframes cue {
+  0%,
+  100% {
+    transform: scaleX(0.3);
+  }
+  50% {
+    transform: scaleX(1);
+  }
+}
+
+/* ---------- room card (glass, lower left) ---------- */
+.card {
+  position: fixed;
+  left: var(--gutter);
+  bottom: calc(var(--gutter) + 46px);
+  width: min(360px, calc(100vw - 2 * var(--gutter)));
+  padding: 20px 22px 20px;
+  border-radius: 18px;
+  background: var(--glass);
+  border: 1px solid var(--glass-line);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(18px) saturate(1.3);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  opacity: var(--card);
+  transform: translateY(calc((1 - var(--card)) * 14px));
+  z-index: 4;
+}
+.card-index {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: var(--saffron);
+}
+.card h2 {
+  margin: 6px 0 8px;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 1.9rem;
+  line-height: 1.05;
+}
+.card p {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+.card .card-note {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(31, 27, 23, 0.12);
+  font-size: 0.74rem;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+
+/* ---------- progress dots ---------- */
+.dots {
+  position: fixed;
+  left: 50%;
+  bottom: var(--gutter);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0;
+  z-index: 6;
+}
+.dot-group {
+  display: flex;
+  align-items: center;
+}
+.tick {
+  width: 3px;
+  height: 3px;
+  margin: 0 5px;
+  border-radius: 50%;
+  background: var(--ink);
+  opacity: 0.18;
+  transition: opacity 0.3s;
+}
+.tick {
+  opacity: calc(0.18 + 0.62 * clamp(0, (var(--p) - var(--at)) * 400, 1));
+}
+.dot {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.dot::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink);
+  transition: transform 0.4s ease, background 0.4s ease;
+}
+.dot.is-active::before {
+  background: var(--ink);
+  transform: scale(1.25);
+}
+.dot-label {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.dot:hover .dot-label,
+.dot:focus-visible .dot-label,
+.dot.is-active .dot-label {
+  opacity: 1;
+}
+.dot:focus-visible {
+  outline: 2px solid var(--saffron);
+  outline-offset: 2px;
+  border-radius: 50%;
+}
+
+@media (max-width: 640px) {
+  .tick {
+    margin: 0 3px;
+  }
+  .card {
+    padding: 16px 18px;
+    bottom: calc(var(--gutter) + 40px);
+  }
+  .card h2 {
+    font-size: 1.6rem;
+  }
+  .card p {
+    font-size: 0.86rem;
+  }
+  .hero {
+    bottom: calc(var(--gutter) + 52px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cue-line {
+    animation: none;
+  }
+  .card,
+  .hero {
+    transform: none;
+  }
+}
