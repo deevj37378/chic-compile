@@ -86,7 +86,7 @@ export async function wearOutfit(
           const steps = [...o.steps];
           steps[e.index] = e.step;
           steps.length = e.index + 1;
-          setOutfit({ steps, timings: { ...o.timings, firstImageMs: o.timings.firstImageMs ?? e.elapsedMs }, message: e.cached ? `Layer ${e.index + 1} reused from earlier (no try-on spent).` : `Layer ${e.index + 1} ready · checking it…` });
+          setOutfit({ steps, timings: { ...o.timings, firstImageMs: o.timings.firstImageMs ?? (e.cached ? undefined : e.elapsedMs) }, message: e.cached ? `Layer ${e.index + 1} reused from earlier (no try-on spent).` : `Layer ${e.index + 1} ready · checking it…` });
         }
         if (e.type === "step-check") {
           const checks = [...o.checks];
@@ -103,7 +103,7 @@ export async function wearOutfit(
       steps: r.steps,
       checks: r.checks,
       failedCheck: r.failedCheck,
-      timings: { ...getApp().outfit.timings, totalMs: r.timings.totalMs, firstImageMs: getApp().outfit.timings.firstImageMs ?? r.timings.firstImageMs, cached: !anyNew },
+      timings: { ...getApp().outfit.timings, totalMs: r.timings.totalMs, firstImageMs: getApp().outfit.timings.firstImageMs, cached: !anyNew },
       status: "done",
       working: null,
       message: r.failedCheck ? "Finished. The automatic check has a note below." : "Ready.",

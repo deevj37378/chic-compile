@@ -3,8 +3,8 @@
  * actually happened, so the model can never claim an action that did not occur.
  * Shared by the text stylist (agent loop) and the live voice session.
  */
-import { all, getMeta, listGarments, put, setMeta, del } from "../closet/db";
-import { TYPE_LABEL, AVAILABILITY_LABEL, type Garment } from "../closet/types";
+import { all, getMeta, listGarments, put, setMeta, del, updateGarment } from "../closet/db";
+import { TYPE_LABEL, AVAILABILITY, AVAILABILITY_LABEL, type Garment } from "../closet/types";
 import type { DayPlan, Look, Memory, Settings } from "../model";
 import { LIGHTING_LABEL, type Lighting } from "../model";
 import { combinations, gaps, neglectedFirst, outfitKey, packTrip, planWeek, SLOT_OF, wearStats, type Need, type Outfit } from "../outfits/rules";
@@ -284,6 +284,15 @@ export async function runTool(name: string, args: Json, ctx: ToolContext): Promi
       if (!p.lookId && !p.garmentIds) return { ok: false, error: "Nothing to plan: give a look or garments." };
       await planDay(date, p);
       return { ok: true, date };
+    }
+    case "set_availability": {
+      const status = String(a.status);
+      if (!AVAILABILITY.includes(status as (typeof AVAILABILITY)[number])) return { ok: false, error: "Unknown status." };
+      const closet = await listGarments();
+      const ids = ((a.garment_ids as string[]) ?? []).filter((id) => closet.some((g) => g.id === id));
+      if (!ids.length) return { ok: false, error: "None of those garments are in the closet. Use find_garments for their ids." };
+      for (const id of ids) await updateGarment(id, { status: status as (typeof AVAILABILITY)[number] });
+      return { ok: true, updated: ids.map((id) => closet.find((g) => g.id === id)!.name), status };
     }
     case "plan_week": {
       const start = String(a.start_date ?? today());

@@ -142,5 +142,37 @@ if (phase === "turn") {
   log("turn after ArrowRight: " + (await pg.locator("#turn").inputValue()));
 }
 
+if (phase === "stylist") {
+  // a real need, typed. Each message waits for the stylist to finish.
+  const asks = (process.env.ASKS ?? "I have a job interview on Friday in Mumbai and it might rain. What should I wear?").split("|");
+  await room(Number(process.env.ROOM ?? 3));
+  await pg.locator(".stylist-bar .btn-pill").click();
+  pg.on("dialog", (d) => d.accept());
+  let n = 0;
+  for (const ask of asks) {
+    n++;
+    const before = await pg.locator(".msg-stylist").count();
+    const t = Date.now();
+    await pg.locator("#stylist-text").fill(ask);
+    await pg.locator("#stylist-text").press("Enter");
+    for (let k = 0; k < 4; k++) {
+      await pg.waitForFunction((b) => document.querySelector(".ask") || (document.querySelectorAll(".msg-stylist").length > b && !document.querySelector(".msg-progress")), before, { timeout: 240000 }).catch(() => {});
+      if (!(await pg.locator(".ask .btn-primary").count())) break;
+      // it asks before spending a try-on: say yes (or no when NO_TRYON is set)
+      log("  it asked: " + (await pg.locator(".ask p").innerText()));
+      await pg.locator(process.env.NO_TRYON ? ".ask .btn:not(.btn-primary)" : ".ask .btn-primary").click();
+    }
+    await pg.waitForTimeout(1500);
+    const said = await pg.locator(".msg-stylist").allInnerTexts();
+    const opts = await pg.locator(".option-card .option-title").allInnerTexts();
+    log(`ASK ${n} (${((Date.now() - t) / 1000).toFixed(1)} s): ${ask}`);
+    log(`  options: ${opts.slice(-3).join(" | ")}`);
+    log(`  said: ${said.slice(before).join(" / ").replace(/\n/g, " ").slice(0, 700)}`);
+    await shot(`20-stylist-${n}`);
+  }
+  const tools = await pg.locator(".msg-system, .msg-progress").allInnerTexts();
+  log("system lines: " + tools.join(" / ").slice(0, 500));
+}
+
 console.log(fail ? `${fail} FAILED` : "ALL PASSED");
 await ctx.close();

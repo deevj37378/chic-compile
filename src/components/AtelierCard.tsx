@@ -134,7 +134,7 @@ export function AtelierCard() {
           ) : (
             <>
               <div>
-                <dt>First image</dt>
+                <dt title="From pressing Try on to the first newly made layer on screen (layers made earlier are reused instantly)">First new image</dt>
                 <dd>{sec(o.timings.firstImageMs)}</dd>
               </div>
               <div>
