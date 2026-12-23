@@ -57,6 +57,8 @@ scene = bpy.context.scene
 parts = {r: [] for r in ROOMS}
 caps = {r: [] for r in ROOMS}
 emit = {r: [] for r in ROOMS}
+# sample garments shown only while the visitor's own closet is empty: not baked, vertex coloured
+place = {r: [] for r in ROOMS}
 bake_only = []  # ceilings, deleted before export
 
 rng = np.random.default_rng(7)
@@ -230,7 +232,7 @@ def _obj_from_bm(name, bm, mats, room, kind="part"):
     scene.collection.objects.link(ob)
     for m in mats:
         ob.data.materials.append(m)
-    {"part": parts, "cap": caps, "emit": emit}[kind][room].append(ob)
+    {"part": parts, "cap": caps, "emit": emit, "place": place}[kind][room].append(ob)
     return ob
 
 
@@ -300,7 +302,7 @@ def tube(room, pts, r, m, seg=8, kind="part"):
     return _obj_from_bm("tube", bm, [m], room, kind)
 
 
-def prism(room, outline, z0, z1, m, at=(0, 0, 0), rot_z=0.0, plane="xz"):
+def prism(room, outline, z0, z1, m, at=(0, 0, 0), rot_z=0.0, plane="xz", kind="part"):
     """Extrude a 2D outline. plane='xz' stands it up (garments), 'xy' lays it flat."""
     bm = bmesh.new()
     if plane == "xz":
@@ -315,7 +317,7 @@ def prism(room, outline, z0, z1, m, at=(0, 0, 0), rot_z=0.0, plane="xz"):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bmesh.ops.rotate(bm, cent=(0, 0, 0), matrix=Matrix.Rotation(rot_z, 3, "Z"), verts=bm.verts)
     bmesh.ops.translate(bm, vec=Vector(at), verts=bm.verts)
-    return _obj_from_bm("prism", bm, [m], room)
+    return _obj_from_bm("prism", bm, [m], room, kind)
 
 
 def wall(room, a, b, side_a, side_b, openings=(), frame=BRONZE, frame_room=None):
@@ -414,8 +416,10 @@ def ceiling(room, x0, y0, x1, y1):
         box(room, c, sz, CEILM)
 
 
-def garment(room, x, y, z_top, kind, m, facing=0.0, scale=1.0):
-    """Flat garment silhouette on a hanger, hanging from a rail at z_top."""
+def garment(room, x, y, z_top, kind, m, facing=0.0, scale=1.0, sample=False):
+    """Flat garment silhouette on a hanger, hanging from a rail at z_top.
+    sample=True: a placeholder that is hidden once the visitor adds their own clothes."""
+    k = "place" if sample else "part"
     S = {
         "shirt": [(-0.25, 0), (-0.42, -0.18), (-0.33, -0.28), (-0.22, -0.2), (-0.22, -0.72), (0.22, -0.72), (0.22, -0.2), (0.33, -0.28), (0.42, -0.18), (0.25, 0), (0.08, 0.02), (-0.08, 0.02)],
         "kurta": [(-0.24, 0), (-0.40, -0.2), (-0.34, -0.5), (-0.22, -0.42), (-0.28, -1.12), (0.28, -1.12), (0.22, -0.42), (0.34, -0.5), (0.40, -0.2), (0.24, 0), (0.07, 0.02), (-0.07, 0.02)],
@@ -425,11 +429,11 @@ def garment(room, x, y, z_top, kind, m, facing=0.0, scale=1.0):
     }[kind]
     S = [(px * scale, py * scale) for px, py in S]
     top = z_top - 0.12
-    prism(room, [(px, py + top) for px, py in S], -0.02, 0.02, m, at=(x, y, 0), rot_z=facing)
+    prism(room, [(px, py + top) for px, py in S], -0.02, 0.02, m, at=(x, y, 0), rot_z=facing, kind=k)
     # hanger: hook + bar
     hb = Vector((math.cos(facing), math.sin(facing), 0))
-    box(room, (x, y, top + 0.01), (0.42 * scale * abs(hb.x) + 0.02, 0.42 * scale * abs(hb.y) + 0.02, 0.015), WALNUT)
-    box(room, (x, y, z_top - 0.05), (0.012, 0.012, 0.1), BRASS)
+    box(room, (x, y, top + 0.01), (0.42 * scale * abs(hb.x) + 0.02, 0.42 * scale * abs(hb.y) + 0.02, 0.015), WALNUT, kind=k)
+    box(room, (x, y, z_top - 0.05), (0.012, 0.012, 0.1), BRASS, kind=k)
 
 
 BEADS = {r: [] for r in ROOMS}
@@ -542,7 +546,7 @@ palette = [
     ("trouser", (0.66, 0.58, 0.44)),
 ]
 for i, (k, c) in enumerate(palette):
-    garment(R, 0.85 + i * 0.36, 5.45, 1.75, k, mat("g_n%d" % i, c), facing=math.radians(-64 - (i % 3) * 4))
+    garment(R, 0.85 + i * 0.36, 5.45, 1.75, k, mat("g_n%d" % i, c), facing=math.radians(-64 - (i % 3) * 4), sample=True)
 # island: low walnut drawers with folded stacks
 box(R, (3.1, 2.8, 0.42), (1.6, 0.7, 0.84), WALNUT)
 box(R, (3.1, 2.8, 0.86), (1.66, 0.76, 0.04), mat("marble", (0.85, 0.83, 0.80), 0.2))
@@ -879,7 +883,23 @@ def blur_inside(arr, mask, r=1):
     return np.where(m > 0, out, arr)
 
 
+def build_place(room):
+    """Join the sample garments, colour them per vertex from their materials, keep them out of the bake."""
+    if not place[room]:
+        return None
+    for ob in place[room]:
+        col = ob.data.materials[0].node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value
+        attr = ob.data.color_attributes.new("Col", "BYTE_COLOR", "CORNER")
+        for d in attr.data:
+            d.color = (col[0], col[1], col[2], 1.0)
+    ob = join(place[room], "PLACE_" + room)
+    ob.data.color_attributes.active_color = ob.data.color_attributes["Col"]
+    ob.hide_render = True
+    return ob
+
+
 for room in ROOMS:
+    build_place(room)
     objs = parts[room]
     main = join(objs, "BAKE_" + room)
     cap = split_caps(main, room)
@@ -955,7 +975,7 @@ for o in bake_only:
 for room in ROOMS:
     if ONLY and room not in ONLY:
         continue
-    objs = [bpy.data.objects.get(n + room) for n in ("BAKE_", "CAP_", "EMIT_", "BEADS_", "CEIL_")]
+    objs = [bpy.data.objects.get(n + room) for n in ("BAKE_", "CAP_", "EMIT_", "BEADS_", "CEIL_", "PLACE_")]
     objs = [o for o in objs if o]
     bpy.ops.object.select_all(action="DESELECT")
     for o in objs:

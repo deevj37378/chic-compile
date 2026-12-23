@@ -8,6 +8,26 @@ import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { cameraAt, FIGURE_FACING, FIGURE_POS, SAMPLE_FIGURE, sceneAt } from "@/lib/tour";
 import { currentP, tour } from "@/lib/progress";
 import { Figure } from "./Figure";
+import { ClosetRail } from "./ClosetRail";
+import { listGarments, onClosetChange } from "@/lib/closet/db";
+
+/** Sample garments on the closet rail, shown only while the visitor's closet is empty. */
+const samples = new Set<THREE.Object3D>();
+let ownsClothes = false;
+function syncSamples() {
+  samples.forEach((o) => (o.visible = !ownsClothes));
+}
+if (typeof window !== "undefined") {
+  const check = () =>
+    listGarments()
+      .then((g) => {
+        ownsClothes = g.length > 0;
+        syncSamples();
+      })
+      .catch(() => {});
+  check();
+  onClosetChange(check);
+}
 
 /* -------------------------------------------------------------------------- */
 /* shared uniforms                                                             */
@@ -96,6 +116,8 @@ const roomFrag = /* glsl */ `
 `;
 
 type RoomName = "closet" | "atelier" | "hall" | "ground";
+/** bump after re-baking rooms, so browsers do not keep the cached files */
+const ROOMS_V = "?v=2026-12-23";
 
 function loadTex(url: string, srgb: boolean) {
   return new Promise<THREE.Texture>((resolve, reject) => {
@@ -117,7 +139,7 @@ function loadTex(url: string, srgb: boolean) {
 
 /** One baked room: low-res maps first, full-res when the camera gets near. */
 function BakedRoom({ name, hiFrom }: { name: RoomName; hiFrom: number }) {
-  const gltf = useLoader(GLTFLoader, `/rooms/${name}.glb`);
+  const gltf = useLoader(GLTFLoader, `/rooms/${name}.glb${ROOMS_V}`);
   const [lo, setLo] = useState<{ light: THREE.Texture; albedo: THREE.Texture } | null>(null);
   const hiRequested = useRef(false);
   const ceilings = useRef<THREE.Mesh[]>([]);
@@ -145,7 +167,7 @@ function BakedRoom({ name, hiFrom }: { name: RoomName; hiFrom: number }) {
 
   useEffect(() => {
     let live = true;
-    Promise.all([loadTex(`/rooms/${name}_light_lo.webp`, false), loadTex(`/rooms/${name}_albedo_lo.webp`, true)]).then(
+    Promise.all([loadTex(`/rooms/${name}_light_lo.webp${ROOMS_V}`, false), loadTex(`/rooms/${name}_albedo_lo.webp${ROOMS_V}`, true)]).then(
       ([light, albedo]) => {
         if (!live) return;
         material.uniforms.lightMap.value = light;
@@ -164,7 +186,7 @@ function BakedRoom({ name, hiFrom }: { name: RoomName; hiFrom: number }) {
     for (const c of ceilings.current) c.visible = inside;
     if (!lo || hiRequested.current || tour.p < hiFrom) return;
     hiRequested.current = true;
-    Promise.all([loadTex(`/rooms/${name}_light.webp`, false), loadTex(`/rooms/${name}_albedo.webp`, true)]).then(
+    Promise.all([loadTex(`/rooms/${name}_light.webp${ROOMS_V}`, false), loadTex(`/rooms/${name}_albedo.webp${ROOMS_V}`, true)]).then(
       ([light, albedo]) => {
         material.uniforms.lightMap.value = light;
         material.uniforms.albedoMap.value = albedo;
@@ -189,6 +211,14 @@ function BakedRoom({ name, hiFrom }: { name: RoomName; hiFrom: number }) {
       }
       else if (o.name.startsWith("CAP_")) m.material = cap;
       else if (o.name.startsWith("EMIT_")) m.material = glow;
+      else if (o.name.startsWith("PLACE_")) {
+        // flat-shaded vertex-coloured garments
+        m.geometry = m.geometry.toNonIndexed();
+        m.geometry.computeVertexNormals();
+        m.material = beadMaterial;
+        samples.add(m);
+        m.visible = !ownsClothes;
+      }
       else if (o.name.startsWith("BEADS_")) {
         m.geometry = mergeVertices(m.geometry);
         m.geometry.computeVertexNormals();
@@ -357,6 +387,7 @@ export default function Scene({ onReady }: { onReady: () => void }) {
         <BakedRoom name="hall" hiFrom={2.8} />
         <Ready onReady={onReady} />
       </Suspense>
+      {showFigure && <ClosetRail />}
       {showFigure && <Figure id={SAMPLE_FIGURE} position={FIGURE_POS} facing={FIGURE_FACING} />}
     </Canvas>
   );

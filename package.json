@@ -9,16 +9,19 @@
     "lint": "tsc --noEmit",
     "rooms": "/Applications/Blender.app/Contents/MacOS/Blender -b -P blender/build_rooms.py -- --samples 768 --res 2048",
     "shots": "node scripts/screenshots.mjs",
-    "test:scroll": "node scripts/test-scroll.mjs"
+    "test:scroll": "node scripts/test-scroll.mjs",
+    "test:closet": "node scripts/test-closet.mjs"
   },
   "dependencies": {
     "@gradio/client": "^2.9.0",
+    "@huggingface/transformers": "^4.3.2",
     "@react-three/fiber": "^9.8.2",
     "@sparkjsdev/spark": "^2.4.0",
     "gsap": "^3.15.1",
     "next": "^16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "server-only": "^0.0.1",
     "sharp": "^0.35.6",
     "three": "^0.188.0"
   },

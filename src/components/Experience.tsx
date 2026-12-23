@@ -6,6 +6,8 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { STOPS } from "@/lib/tour";
 import { getStop, setProgress, subscribe, tour } from "@/lib/progress";
+import { ClosetPanel } from "./closet/ClosetPanel";
+import { listGarments, onClosetChange } from "@/lib/closet/db";
 
 const Scene = dynamic(() => import("./Scene"), { ssr: false });
 
@@ -68,7 +70,8 @@ export default function Experience() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+      if (t && (["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || t.closest?.("[role=dialog]"))) return;
+      if (document.documentElement.classList.contains("modal-open")) return;
       let next = -1;
       if (["ArrowDown", "ArrowRight", "PageDown", " "].includes(e.key)) next = Math.min(LAST, aim !== null ? aim + 1 : Math.floor(tour.p + 0.02) + 1);
       if (["ArrowUp", "ArrowLeft", "PageUp"].includes(e.key)) next = Math.max(0, aim !== null ? aim - 1 : Math.ceil(tour.p - 0.02) - 1);
@@ -91,6 +94,60 @@ export default function Experience() {
     aimTimer = setTimeout(clearAim, 2500);
     window.scrollTo({ top: (max * i) / LAST, behavior: tour.reducedMotion ? "auto" : "smooth" });
   };
+
+  const [panel, setPanel] = useState(false);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [owned, setOwned] = useState(0);
+  const [dropHint, setDropHint] = useState(false);
+  const closePanel = useCallback(() => setPanel(false), []);
+
+  useEffect(() => {
+    const count = () => listGarments().then((g) => setOwned(g.length)).catch(() => {});
+    count();
+    const off = onClosetChange(count);
+    // a hanging garment was clicked in 3D
+    const onOpen = (e: Event) => {
+      setFocusId((e as CustomEvent<string | null>).detail ?? null);
+      setPanel(true);
+    };
+    window.addEventListener("closet:open", onOpen);
+    return () => {
+      off();
+      window.removeEventListener("closet:open", onOpen);
+    };
+  }, []);
+
+  // drop photos anywhere while the Closet is on screen
+  useEffect(() => {
+    if (stop !== 2 || panel) return;
+    const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
+    const over = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      setDropHint(true);
+    };
+    const leave = (e: DragEvent) => {
+      if (!e.relatedTarget) setDropHint(false);
+    };
+    const drop = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      setDropHint(false);
+      const files = Array.from(e.dataTransfer?.files ?? []);
+      setPanel(true);
+      // let the panel mount, then hand it the files
+      setTimeout(() => window.dispatchEvent(new CustomEvent("closet:files", { detail: files })), 0);
+    };
+    window.addEventListener("dragover", over);
+    window.addEventListener("dragleave", leave);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("dragleave", leave);
+      window.removeEventListener("drop", drop);
+      setDropHint(false);
+    };
+  }, [stop, panel]);
 
   const s = STOPS[stop];
 
@@ -129,6 +186,30 @@ export default function Experience() {
           <h2>{s.title}</h2>
           <p>{s.body}</p>
           {s.note && <p className="card-note">{s.note}</p>}
+          {s.id === "closet" && (
+            <div className="card-actions">
+              <button
+                className="btn btn-primary"
+                onClick={() => {
+                  setFocusId(null);
+                  setPanel(true);
+                }}
+              >
+                Add clothes
+              </button>
+              {owned > 0 && (
+                <button
+                  className="btn"
+                  onClick={() => {
+                    setFocusId(null);
+                    setPanel(true);
+                  }}
+                >
+                  My clothes ({owned})
+                </button>
+              )}
+            </div>
+          )}
         </aside>
       )}
 
@@ -154,6 +235,13 @@ export default function Experience() {
           </span>
         ))}
       </nav>
+
+      {dropHint && (
+        <div className="drop-hint" aria-hidden="true">
+          <p>Drop to add to your closet</p>
+        </div>
+      )}
+      <ClosetPanel open={panel} onClose={closePanel} focusId={focusId} />
 
       <div ref={spacer} className="spacer" style={{ height: `${(LAST + 1) * 100}svh` }} />
     </div>
