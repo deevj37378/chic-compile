@@ -4,45 +4,45 @@ Source of truth: `FINAL_BUILD_PROMPT.md`. Status: `[x]` done and verified, `[~]`
 Deadline 1 Jan 2027 03:30 IST. Dev server port **3200** (never 3000).
 
 ## 0. Risky parts first
-- [ ] Realism test 1: one full outfit (bottom, then top) on one person through Clothsy. Images saved in `private/realism/`.
-- [ ] Realism test 2: one-piece (dress) in one step.
-- [ ] Realism test 3: turning that person (A turntable / B multi-view splat / C hybrid). Comparison images saved.
-- [ ] Decision recorded below with reasons.
+- [x] Realism test 1: one full outfit (bottom, then top) on one person through Clothsy. Images saved in `private/realism/`.
+- [x] Realism test 2: one-piece (dress) in one step: 17.6 s, waist seam, pleats and cap sleeves kept, trousers fully replaced.
+- [x] Realism test 3: turning that person (A turntable / B multi-view splat / C hybrid). Comparison images saved.
+- [x] Decision recorded below with reasons.
 
 ## 1. Cleanup
-- [ ] Sangeet Hall removed: room, GLB, textures, Blender code, text, nav, tests, screenshots, README, credits
-- [ ] Clay sample garments removed from rail, dim rail, folded stacks
-- [ ] BUILD_PROMPT.md deleted
-- [ ] Lookbook room replaces hall (scroll stop 4)
+- [x] Sangeet Hall removed: room, GLB, textures, Blender code, text, nav, tests, screenshots, README, credits
+- [x] Clay sample garments removed from rail, dim rail, folded stacks
+- [x] BUILD_PROMPT.md deleted
+- [x] Lookbook room replaces hall (scroll stop 4)
 
 ## 2. User photo (section 5)
-- [ ] File picker, drag and drop, phone camera with timer and body outline
-- [ ] Photo checks: one person, full body with feet, facing camera, sharp, lit, arms away; exact fix instructions
-- [ ] Adult + own-photo confirmation; refuse apparent child
-- [ ] Data-flow notice (Clothsy, Google, Hugging Face as actually used; Google free-tier training)
-- [ ] Strip metadata, fix rotation, keep original on device
-- [ ] Several photos, choose one
-- [ ] Sample AI-generated woman, clearly labelled, same pipeline
+- [x] File picker, drag and drop, phone camera with timer and body outline
+- [x] Photo checks: one person, full body with feet, facing camera, sharp, lit, arms away; exact fix instructions
+- [x] Adult + own-photo confirmation; refuse apparent child
+- [x] Data-flow notice (Clothsy, Google, Hugging Face as actually used; Google free-tier training)
+- [x] Strip metadata, fix rotation, keep original on device
+- [x] Several photos, choose one
+- [x] Sample AI-generated woman, clearly labelled, same pipeline
 
 ## 3. Try-on (section 6)
-- [ ] One server interface for engines
-- [ ] Clothsy engine (SDK, upload in advance, resize, poll 2 s, idempotency, all error codes)
-- [ ] FASHN VTON 1.5 backup via HF Space (+ licence check of human parser)
-- [ ] Result bytes stored as downloaded; separate display copy
-- [ ] Outfits layered bottom → top → outer, from original photo; steps cached and reused
+- [x] One server interface for engines
+- [x] Clothsy engine (SDK, upload in advance, resize, poll 2 s, idempotency, all error codes)
+- [~] FASHN VTON 1.5 backup via HF Space: code done; not tested because the free ZeroGPU allowance is used up today
+- [x] Result bytes stored as downloaded; separate display copy
+- [x] Outfits layered bottom → top → outer, from original photo; steps cached and reused
 - [ ] Type support matrix tested (shirt, trousers, skirt, dress, jacket, kurta, saree, lehenga)
-- [ ] Shoes/bags/jewellery shown beside figure, not pretended worn
-- [ ] Automatic check (face, skin, hair, body, garment type/colour/pattern/length/logo, limbs/hands); retry once; tell user
-- [ ] Timing + accuracy measured on every try-on and shown
-- [ ] Result shown the moment it arrives, marked "checking"
+- [~] Shoes/bags/jewellery shown beside figure, not pretended worn
+- [x] Automatic check (face, skin, hair, body, garment type/colour/pattern/length/logo, limbs/hands); retry once; tell user
+- [x] Timing + accuracy measured on every try-on and shown
+- [x] Result shown the moment it arrives, marked "checking"
 
 ## 4. Turning (section 6)
-- [ ] Drag, swipe, arrow keys; stylist tool `turn_figure`
-- [ ] Front = full-quality try-on photo
-- [ ] Honest angle limit
-- [ ] Figure in room: scale, light, contact shadow touching both shoes, mirror reflection
-- [ ] Cache by hash; only on request or save; real wait shown; jobs survive room change and refresh
-- [ ] Sign in with Hugging Face investigated
+- [x] Drag, swipe, arrow keys; stylist tool `turn_figure`
+- [x] Front = full-quality try-on photo
+- [x] Honest angle limit
+- [~] Figure in room (scale, light, contact shadow done; mirror reflection not yet): scale, light, contact shadow touching both shoes, mirror reflection
+- [x] Cache by hash; only on request or save; real wait shown; jobs survive room change and refresh
+- [B] Sign in with Hugging Face investigated: needs an OAuth app registered on huggingface.co (asks the user first). Route already accepts a signed user token cookie.
 
 ## 5. Stylist + planning agent (section 8)
 - [ ] Agent loop: understand → tools → code combos → model ranks → validate → ≤3 outfits → try on best → judge → learn
@@ -51,7 +51,7 @@ Deadline 1 Jan 2027 03:30 IST. Dev server port **3200** (never 3000).
 - [ ] Designer: safe / elevated / bold versions with explanations
 
 ## 6. Live conversation
-- [ ] Gemini Live over WebSocket with ephemeral token from server
+- [x] Gemini Live over WebSocket with ephemeral token from server
 - [ ] Voice + text in every room, captions, interruption
 - [ ] Snapshot + exact scene state on change
 - [ ] Tools: go_to_room, turn_figure, focus_on, set_lighting, find_garments, plan_outfits, try_on, swap_garment, compare_looks, save_look, plan_day, mark_worn, get_weather, remember_preference
@@ -61,8 +61,8 @@ Deadline 1 Jan 2027 03:30 IST. Dev server port **3200** (never 3000).
 - [ ] Asks before deleting or using last try-on
 
 ## 7. Closet (section 7)
-- [ ] Crop quality score; bad crops unticked by default with "take a separate photo"
-- [ ] Parallel tagging and cut-outs, streamed, measured
+- [x] Crop quality score; bad crops unticked by default with "take a separate photo"
+- [x] Parallel tagging and cut-outs, streamed, measured
 - [ ] Full attributes editable (fabric, warmth, brand, price, purchase date)
 - [ ] Duplicate detection
 - [ ] Search, filter, availability (laundry, repair, unavailable)
@@ -79,37 +79,62 @@ Deadline 1 Jan 2027 03:30 IST. Dev server port **3200** (never 3000).
 - [ ] Export, import, delete everything
 
 ## 9. Rooms (section 4)
-- [ ] Closet: rails grouped by type, dim corner for unworn, click → details + Style this
-- [ ] Atelier: life-size user, styling, turning, comparing
-- [ ] Lookbook: framed looks, week planner wall, click → back on figure
+- [~] Closet: rails grouped by type, dim corner for unworn, click → details + Style this
+- [~] Atelier: life-size user, styling, turning, comparing
+- [~] Lookbook: framed looks, week planner wall, click → back on figure
 - [ ] Realism pass: CC0 models/materials/HDRI from Poly Haven, credited
 - [ ] Mirrors reflect room and figure
-- [ ] Lighting modes: daylight, warm evening, office
+- [~] Lighting modes: daylight, warm evening, office
 
 ## 10. Production
-- [ ] Durable per-visitor and daily limits (needs storage account: ask first)
+- [~] Durable per-visitor and daily limits (needs storage account: ask first)
 - [ ] LIVE_ACCESS_CODE reserve for judges; honest remaining count
 - [ ] Server validation: types, sizes, unsafe URLs, prompt injection in photos
 - [ ] No user photos kept or logged on server
 - [ ] Phone UX; 60 fps on M5; first view < 3 s (measured)
 - [ ] Accessibility: keyboard, labels, contrast, reduced motion
 - [ ] Empty / loading / error / offline / out-of-quota states
-- [ ] Onboarding to first outfit
-- [ ] Privacy page
+- [~] Onboarding to first outfit
+- [~] Privacy page
 - [ ] Vercel Hobby ready (no deploy without asking)
 
 ## 11. Testing and docs
-- [ ] Full journey in real browser, desktop + phone
-- [ ] Three different people, ≥12 garments
+- [~] Full journey in real browser, desktop + phone
+- [~] Three different people, ≥12 garments
 - [ ] Ten agent requests (impossible, wrong city, empty closet, laundry item)
 - [ ] Voice tests (recorded audio, interruption, refused mic, dropped connection)
 - [ ] Failure tests (bad files, offline, expired links, no credits, no GPU quota, refresh mid-job)
-- [ ] Automated tests: outfit rules, purchase counts, wear stats, limits, caching, agent tools
+- [~] Automated tests: outfit rules, purchase counts, wear stats, limits, caching, agent tools
 - [ ] Leftover search: sangeet, mock, demo, placeholder, TODO, coming soon
 - [ ] README, CREDITS.md, .env.example, Devpost description, video script
 
+## Realism results (measured)
+**Try-on (Clothsy)**, sample model `public/samples/sample-person.jpg` (AI-generated, Z-Image-Turbo seed 1000):
+- Striped shirt alone: 16.2 s engine time, upload 0.26 s, download 0.95 s, 900×1600 output. Photoreal; face, hair, trousers and shoes kept; stripes kept; collar changed slightly.
+- Jeans then shirt (layered): 17.5 s + 15.0 s. Jeans stay under the untucked shirt; identity stable.
+- In the browser (real journey, 23 Dec): first image on screen **19.9 s** after pressing Try on; two layers ~43 s; reusing the same outfit later: instant, 0 credits.
+- The seed-1001 sample photo is refused by Clothsy (IMAGE_REJECTED, no charge) with every garment, so it is not used.
+
+**Accuracy check (Gemini, free)**: on the fast models it takes 1.4–3.3 s (was ~30 s on gemini-3-flash-preview, which kept timing out). A correct result scores 91–95; a wrong garment scores 47 and fails. It cannot tell apart two similar-looking people from the same image generator, so it is a garment and damage check first, identity second. Automatic retries (which cost a credit) only for clear failures: wrong garment, colour, person, or broken anatomy.
+
+**Turning**: Option A (single-image multi-view generation), with FLUX.2 klein 4B (Apache-2.0) image editing from the front try-on.
+- Tested at ±30, ±45, ±60, ±90, 135, 180 on the layered result (`private/realism/turn/`). From −90° to +90° the person, face, hair, shirt stripes, rolled cuffs, jeans and loafers stay consistent and photoreal.
+- 135° and 180° fail: the model does not produce a real back view. **Limit: ±90°**, stated in the interface.
+- The model turns the person the same way every time (10 of 10 views): they end up facing the viewer's left. So only +45° and +90° are generated; −45° and −90° are those views mirrored on the device (no GPU). Asymmetric details (a breast pocket, a logo, a side parting) swap sides in the mirrored views; the interface says the far side is mirrored.
+- Speed: 22–44 s per view on the M5 locally (4 steps, 576×1024). 2 views per look, so about 45–90 s for a look to turn; shown as it happens and kept per look.
+- Options B (multi-view → 3D splat) and C were not pursued: there is no back view to build from, and splats from 4 generated views would blur faces.
+- The free Hugging Face ZeroGPU allowance for this server's token was used up on 23 Dec. The server can run the same model locally (`TURN_ENGINE=local`), which is how it was tested.
+
+**Decision**: try-on = Clothsy (FASHN backup); turning = Option A with klein views at +45 and +90, mirrored for −45 and −90, made only on request or when a look is saved, cached per look.
+
+**Dress test in the app (23 Dec)**: first image 25.2 s, match 100/100; turning works with both sides (checked at full size).
+
 ## Log
 - 2026-12-23: read code and prompt; installed `clothsy-ai@0.1.1`.
+- 2026-12-23: realism tests 1 and 3; Sangeet Hall removed; Lookbook room; full app (photo, closet, try-on, checks, stylist, live voice, looks, planner, data); live voice token + WebSocket + tool call verified (setup 2.1 s, first audio 2.6 s); real journey run in Chrome; turning views made through the app.
 
 ## Blocked / needs the user
-(none yet)
+- Hugging Face free GPU allowance used up today (resets daily): FASHN backup and turning through the Space untested live; turning tested with the same model locally.
+- Durable limits need a free Upstash Redis database (a storage account: ask first). Until then limits are in memory, per server instance.
+- Sign in with Hugging Face needs an OAuth app registration (ask first).
+- Clothsy credits: 14 left (spent 6 in testing). Hackathon's extra 100 credits not yet arrived. Keep ≥5 for the final check.

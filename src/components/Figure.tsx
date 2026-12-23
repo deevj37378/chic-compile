@@ -1,10 +1,11 @@
 "use client";
 
 import { useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useSyncExternalStore, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { one } from "@/lib/closet/db";
 import type { Lighting, Person } from "@/lib/model";
+import { onTurnStatus, turnStatus } from "@/lib/figure/turnaround";
 import { figureCut, getTurnSet, shadowCanvas, type FigureCut, type TurnSet } from "@/lib/figure/client";
 import { getApp, setApp, subscribeApp, useApp } from "@/lib/app/state";
 
@@ -65,6 +66,17 @@ interface Loaded {
   tex: THREE.Texture;
 }
 
+/** Every turning view drawn into one frame shape: same height (head to shoes), centred,
+ * so a narrow side view is neither stretched nor shrunk against the front. */
+async function padded(blob: Blob, aspect: number) {
+  const src = await createImageBitmap(blob);
+  const w = Math.round(src.height * aspect);
+  const c = new OffscreenCanvas(Math.max(w, src.width), src.height);
+  c.getContext("2d")!.drawImage(src, (c.width - src.width) / 2, 0);
+  src.close();
+  return c.convertToBlob({ type: "image/png" });
+}
+
 async function texOf(blob: Blob) {
   const bmp = await createImageBitmap(blob, { imageOrientation: "flipY", premultiplyAlpha: "none" });
   const t = new THREE.Texture(bmp as unknown as HTMLImageElement);
@@ -95,7 +107,9 @@ export function Figure({ position }: { position: THREE.Vector3; facing?: number 
   const lighting = useApp((s) => s.lighting);
   const { camera, gl } = useThree();
   const [front, setFront] = useState<Loaded | null>(null);
-  const [turn, setTurn] = useState<{ set: TurnSet; texs: THREE.Texture[] } | null>(null);
+  const [turn, setTurn] = useState<{ set: TurnSet; texs: THREE.Texture[]; aspect: number } | null>(null);
+  // reload when a turning job for this look finishes
+  const turnReady = useSyncExternalStore(onTurnStatus, () => { const t = turnStatus(); return t && !t.running && !t.error && t.done === t.total ? t.key : ""; }, () => "");
   const group = useRef<THREE.Group>(null);
   const opacity = useRef(0);
   const shown = useRef({ from: -1, to: -1, t: 1 });
@@ -129,9 +143,14 @@ export function Figure({ position }: { position: THREE.Vector3; facing?: number 
       });
       const ts = await getTurnSet(key);
       if (ts && live) {
-        const texs = await Promise.all(ts.frames.map(async (f) => texOf((await figureCut(`${key}:${f.deg}`, f.image)).blob)));
+        // one at a time: the on-device cut-out model runs one image at once
+        const cuts: FigureCut[] = [];
+        for (const f of ts.frames) cuts.push(f.deg === 0 ? cut : await figureCut(`${key}:${f.deg}`, f.image));
+        const aspect = Math.max(...cuts.map((c) => c.width / c.height));
+        const texs = await Promise.all(cuts.map(async (c) => texOf(await padded(c.blob, aspect))));
+        if (!live) return texs.forEach((t) => t.dispose());
         shown.current = { from: -1, to: -1, t: 1 };
-        setTurn({ set: ts, texs });
+        setTurn({ set: ts, texs, aspect });
         setApp({ turnMax: ts.maxDeg });
       } else if (live) {
         setTurn(null);
@@ -141,7 +160,7 @@ export function Figure({ position }: { position: THREE.Vector3; facing?: number 
     return () => {
       live = false;
     };
-  }, [personId, lastStep]);
+  }, [personId, lastStep, turnReady]);
 
   const mat = useMemo(
     () =>
@@ -154,7 +173,7 @@ export function Figure({ position }: { position: THREE.Vector3; facing?: number 
       }),
     [],
   );
-  const size = front ? { h: HEIGHT_M, w: (HEIGHT_M * front.cut.width) / front.cut.height } : { h: HEIGHT_M, w: 0.6 };
+  const size = turn ? { h: HEIGHT_M, w: HEIGHT_M * turn.aspect } : front ? { h: HEIGHT_M, w: (HEIGHT_M * front.cut.width) / front.cut.height } : { h: HEIGHT_M, w: 0.6 };
   const geo = useMemo(() => {
     const g = new THREE.PlaneGeometry(size.w, size.h);
     g.translate(0, size.h / 2, 0);

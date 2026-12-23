@@ -78,7 +78,7 @@ export const POLICIES = {
   detect: (): Policy => ({ visitor: 40, ip: 80, site: 600, judge: 120, minute: 15 }),
   live: (): Policy => ({ visitor: 12, ip: 24, site: 300, judge: 60, minute: 4 }),
   // Hugging Face GPU runs (turning views)
-  gpu: (): Policy => ({ visitor: 4, ip: 8, site: 40, judge: 20, minute: 3 }),
+  gpu: (): Policy => ({ visitor: n(process.env.LIMIT_GPU_VISITOR, 8), ip: 16, site: n(process.env.LIMIT_GPU_SITE, 80), judge: 40, minute: 6 }),
 };
 export type LimitName = keyof typeof POLICIES;
 

@@ -17,7 +17,7 @@ import { listGarments, onStoreChange } from "@/lib/closet/db";
 import { currentPersonId, listPeople } from "@/lib/people";
 import { preupload } from "@/lib/tryon/client";
 import { resumeTurnJobs } from "@/lib/figure/turnaround";
-import { listLooks } from "@/lib/app/outfit";
+import { keepOutfitAcrossReloads, listLooks, restoreOutfit } from "@/lib/app/outfit";
 import { refreshQuota, setApp, useApp } from "@/lib/app/state";
 import type { Person } from "@/lib/model";
 import { useBlobUrl } from "./ui/useBlobUrl";
@@ -122,6 +122,8 @@ export default function Experience() {
 
   // load the chosen person, counts, quota; keep them fresh
   useEffect(() => {
+    let restored = false;
+    const stopKeeping = keepOutfitAcrossReloads();
     const load = async () => {
       try {
         const g = await listGarments();
@@ -133,6 +135,10 @@ export default function Experience() {
         setApp({ personId: id });
         const p = people.find((x) => x.id === id) ?? null;
         setPerson(p);
+        if (!restored) {
+          restored = true;
+          await restoreOutfit();
+        }
       } catch {
         /* storage unavailable: panels say so */
       }
@@ -149,6 +155,7 @@ export default function Experience() {
     window.addEventListener("offline", net);
     return () => {
       off();
+      stopKeeping();
       window.removeEventListener("closet:open", onOpen);
       window.removeEventListener("online", net);
       window.removeEventListener("offline", net);

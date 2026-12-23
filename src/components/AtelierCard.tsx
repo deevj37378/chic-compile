@@ -124,14 +124,25 @@ export function AtelierCard() {
 
       {(o.steps.length > 0 || running) && (
         <dl className="metrics" aria-label="Try-on measurements">
-          <div>
-            <dt>First image</dt>
-            <dd>{sec(o.timings.firstImageMs)}</dd>
-          </div>
-          <div>
-            <dt>Final look</dt>
-            <dd>{o.status === "done" ? sec(o.timings.totalMs) : "…"}</dd>
-          </div>
+          {o.timings.cached && o.status === "done" ? (
+            <div style={{ gridColumn: "span 2" }}>
+              <dt>Reused</dt>
+              <dd title="Made earlier and kept on this device; no try-on spent">
+                made earlier in {sec(o.steps.reduce((t, s) => t + (s.timings.engineMs ?? 0) + (s.timings.uploadMs ?? 0), 0))}
+              </dd>
+            </div>
+          ) : (
+            <>
+              <div>
+                <dt>First image</dt>
+                <dd>{sec(o.timings.firstImageMs)}</dd>
+              </div>
+              <div>
+                <dt>Final look</dt>
+                <dd>{o.status === "done" ? sec(o.timings.totalMs) : "…"}</dd>
+              </div>
+            </>
+          )}
           <div>
             <dt>Match</dt>
             <dd>{score !== null ? `${score}/100` : checking || running ? "checking" : "–"}</dd>
@@ -166,7 +177,7 @@ export function AtelierCard() {
                 <button className="btn btn-small" onClick={() => startTurnaround(o.steps.at(-1)!)}>
                   Make it turn (±90°)
                 </button>
-                <span className="muted small">{ts?.error && ts.key === o.steps.at(-1)?.key ? ts.error : `Uses ${TURN_ANGLES.length} free GPU runs; only the front is the try-on itself.`}</span>
+                <span className="muted small">{ts?.error && ts.key === o.steps.at(-1)?.key ? ts.error : `Uses ${TURN_ANGLES.length} free GPU runs. Only the front is the try-on itself; the side views are generated and the far side is mirrored.`}</span>
               </span>
             )}
           </div>

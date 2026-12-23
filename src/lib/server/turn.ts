@@ -11,15 +11,12 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Client, handle_file } from "@gradio/client";
-import sharp from "sharp";
 import { HttpError } from "./http";
 
 export const TURN_SPACE = "black-forest-labs/FLUX.2-klein-4B";
 
 export function viewPrompt(deg: number, outfit: string) {
   const abs = Math.abs(deg);
-  // the model reliably turns in one direction only (realism test 3), so the other side is made
-  // from a mirrored input and mirrored back: see makeView
   const side = "their left side (the camera moves to the right of them)";
   const view =
     abs >= 170
@@ -36,12 +33,12 @@ export function viewPrompt(deg: number, outfit: string) {
 
 export const turnEngine = () => (process.env.TURN_ENGINE === "local" ? "local" : "space");
 
+/**
+ * One view at +deg. The model turns the person the same way every time (checked on ten views,
+ * realism test 3): they end up facing the viewer's left. The other side (−deg) is this view
+ * mirrored on the device, which costs no GPU time.
+ */
 export async function makeView(image: Buffer, deg: number, outfit: string, hfToken?: string): Promise<Buffer> {
-  if (deg < 0) {
-    const mirrored = await sharp(image).flop().jpeg({ quality: 95 }).toBuffer();
-    const out = await makeOneSide(mirrored, -deg, outfit, hfToken);
-    return sharp(out).flop().png().toBuffer();
-  }
   return makeOneSide(image, deg, outfit, hfToken);
 }
 

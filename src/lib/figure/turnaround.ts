@@ -11,8 +11,9 @@ import { getTurnSet, saveTurnSet, type TurnSet } from "./client";
 import { getApp, refreshQuota, setApp } from "../app/state";
 import { one } from "../closet/db";
 
-/** Angles generated, chosen after looking at each one closely (see PROGRESS.md, realism test 3). */
-export const TURN_ANGLES = [-90, -45, 45, 90];
+/** Angles generated, chosen after looking at each one closely (see PROGRESS.md, realism test 3).
+ * −45 and −90 are these views mirrored. */
+export const TURN_ANGLES = [45, 90];
 export const TURN_MAX = 90;
 
 export interface TurnJob {
@@ -44,7 +45,8 @@ let running: Promise<void> | null = null;
 export async function startTurnaround(step: TryOnStep): Promise<void> {
   if (await getTurnSet(step.key)) return;
   if (running) return running;
-  const job: TurnJob = (await one<TurnJob>("jobs", `turn:${step.key}`)) ?? { id: `turn:${step.key}`, key: step.key, done: [], angles: TURN_ANGLES, startedAt: Date.now() };
+  const old = await one<TurnJob>("jobs", `turn:${step.key}`);
+  const job: TurnJob = old && old.angles.join() === TURN_ANGLES.join() ? old : { id: `turn:${step.key}`, key: step.key, done: [], angles: TURN_ANGLES, startedAt: Date.now() };
   running = run(job, step).finally(() => (running = null));
   return running;
 }
@@ -59,7 +61,9 @@ async function run(job: TurnJob, step: TryOnStep) {
     .join("; ");
   const image = await dataUrl(step.image, 1024, 0.92);
   await put("jobs", job);
-  for (const deg of job.angles) {
+  let waits = 0;
+  for (let i = 0; i < job.angles.length; i++) {
+    const deg = job.angles[i];
     if (job.done.some((d) => d.deg === deg)) continue;
     set({ key: job.key, done: job.done.length, total: job.angles.length, running: true });
     let r: Response;
@@ -70,6 +74,12 @@ async function run(job: TurnJob, step: TryOnStep) {
       break;
     }
     const j = await r.json().catch(() => ({}));
+    if (r.status === 429 && j.code === "RATE_LIMITED" && waits++ < 3) {
+      // a per-minute limit: wait for the next minute, then make the same view
+      await new Promise((res) => setTimeout(res, 61_000 - (Date.now() % 60_000)));
+      i--;
+      continue;
+    }
     if (!r.ok) {
       job.error = j.error ?? "The turning view could not be made.";
       break;
@@ -82,18 +92,17 @@ async function run(job: TurnJob, step: TryOnStep) {
     refreshQuota();
   }
   if (job.done.length === job.angles.length) {
+    const mirrored = await Promise.all(job.done.map(async (d) => ({ deg: -d.deg, image: await mirror(d.image) })));
     const ts: TurnSet = {
       key: job.key,
-      method: "FLUX.2 klein 4B views from the try-on image",
-      frames: [...job.done, { deg: 0, image: step.image }].sort((a, b) => a.deg - b.deg),
+      method: "FLUX.2 klein 4B views from the try-on image; the far side mirrored",
+      frames: [...job.done, ...mirrored, { deg: 0, image: step.image }].sort((a, b) => a.deg - b.deg),
       maxDeg: TURN_MAX,
       createdAt: Date.now(),
     };
     await saveTurnSet(ts);
     await del("jobs", job.id);
     set({ key: job.key, done: job.done.length, total: job.angles.length, running: false });
-    // the Figure reloads its views when the step is re-set
-    if (getApp().outfit.steps.at(-1)?.key === job.key) setApp((s) => ({ outfit: { ...s.outfit, steps: [...s.outfit.steps] } }));
   } else {
     await put("jobs", job);
     set({ key: job.key, done: job.done.length, total: job.angles.length, running: false, error: job.error });
@@ -113,4 +122,15 @@ export async function resumeTurnJobs() {
     if (!j.error) startTurnaround(step);
     else set({ key: j.key, done: j.done.length, total: j.angles.length, running: false, error: j.error });
   }
+}
+
+async function mirror(b: Blob): Promise<Blob> {
+  const bmp = await createImageBitmap(b);
+  const c = new OffscreenCanvas(bmp.width, bmp.height);
+  const g = c.getContext("2d")!;
+  g.translate(bmp.width, 0);
+  g.scale(-1, 1);
+  g.drawImage(bmp, 0, 0);
+  bmp.close();
+  return c.convertToBlob({ type: "image/png" });
 }

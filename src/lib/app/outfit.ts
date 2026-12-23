@@ -2,12 +2,12 @@
  * Putting outfits on the figure. Used by the buttons and by the stylist's tools,
  * so both do exactly the same real thing.
  */
-import { all, del, listGarments, one, put } from "../closet/db";
+import { all, del, getMeta, listGarments, one, put, setMeta } from "../closet/db";
 import type { Garment } from "../closet/types";
 import type { DayPlan, Look, Person, TryOnStep } from "../model";
 import { listPeople } from "../people";
 import { layerOrder, runOutfit, TryOnError } from "../tryon/client";
-import { emptyOutfit, getApp, refreshQuota, setApp, setOutfit } from "./state";
+import { emptyOutfit, getApp, refreshQuota, setApp, setOutfit, subscribeApp } from "./state";
 
 let ctrl: AbortController | null = null;
 
@@ -103,10 +103,10 @@ export async function wearOutfit(
       steps: r.steps,
       checks: r.checks,
       failedCheck: r.failedCheck,
-      timings: { ...getApp().outfit.timings, totalMs: r.timings.totalMs, firstImageMs: getApp().outfit.timings.firstImageMs ?? r.timings.firstImageMs },
+      timings: { ...getApp().outfit.timings, totalMs: r.timings.totalMs, firstImageMs: getApp().outfit.timings.firstImageMs ?? r.timings.firstImageMs, cached: !anyNew },
       status: "done",
       working: null,
-      message: r.failedCheck ? `Finished, but the check found a problem: ${r.failedCheck.issues[0] ?? "the result does not match closely"}.` : "Ready.",
+      message: r.failedCheck ? "Finished. The automatic check has a note below." : "Ready.",
     });
     if (anyNew) refreshQuota();
     return {
@@ -151,6 +151,7 @@ async function newStepsNeeded(person: Person, wear: Garment[], engine: string) {
 export function clearOutfit() {
   ctrl?.abort();
   setOutfit(emptyOutfit());
+  setMeta("outfitOnScreen", null).catch(() => {});
 }
 
 /* --------------------------------- looks ----------------------------------- */
@@ -212,4 +213,55 @@ export async function markWorn(garmentIds: string[], date = new Date().toISOStri
   }
   const plan = await one<DayPlan>("plans", date);
   if (plan) await put("plans", { ...plan, worn: true });
+}
+
+/* ---------------------- the look on screen survives a reload ---------------------- */
+
+interface SavedOutfit {
+  personId: string;
+  garmentIds: string[];
+  extraIds: string[];
+  stepKeys: string[];
+  engine: "clothsy" | "fashn";
+  timings: OutfitTimings;
+  reason?: string;
+  lookId?: string;
+}
+type OutfitTimings = ReturnType<typeof getApp>["outfit"]["timings"];
+
+let saving = false;
+export function keepOutfitAcrossReloads() {
+  let last = "";
+  return subscribeApp(() => {
+    const { outfit: o, personId } = getApp();
+    if (o.status !== "done" || !personId || !o.steps.length) return;
+    const data: SavedOutfit = { personId, garmentIds: o.garmentIds, extraIds: o.extraIds, stepKeys: o.steps.map((s) => s.key), engine: o.engine, timings: o.timings, reason: o.reason, lookId: o.lookId };
+    const sig = JSON.stringify(data);
+    if (sig === last || saving) return;
+    last = sig;
+    setMeta("outfitOnScreen", data).catch(() => {});
+  });
+}
+
+export async function restoreOutfit() {
+  const saved = await getMeta<SavedOutfit | null>("outfitOnScreen").catch(() => null);
+  if (!saved || saved.personId !== getApp().personId) return;
+  const steps = (await Promise.all(saved.stepKeys.map((k) => one<TryOnStep>("tryons", k)))).filter(Boolean) as TryOnStep[];
+  if (steps.length !== saved.stepKeys.length) return;
+  saving = true;
+  setOutfit({
+    ...emptyOutfit(),
+    garmentIds: saved.garmentIds,
+    extraIds: saved.extraIds,
+    steps,
+    total: steps.length,
+    status: "done",
+    message: "",
+    checks: steps.map((s) => s.check ?? null),
+    timings: saved.timings,
+    engine: saved.engine,
+    reason: saved.reason,
+    lookId: saved.lookId,
+  });
+  saving = false;
 }

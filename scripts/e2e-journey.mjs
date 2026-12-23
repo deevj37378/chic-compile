@@ -99,11 +99,12 @@ if (phase === "tryon" || phase === "all") {
   pg.on("dialog", (d) => d.accept());
   const tStart = Date.now();
   await pg.getByRole("button", { name: /^Try on/ }).click();
-  await pg.waitForFunction(() => document.querySelector(".metrics dd")?.textContent?.includes("s"), null, { timeout: 120000 }).catch(() => {});
+  // wait for this run's first layer: the status says "Layer 1 …" once it is on screen
+  await pg.waitForFunction(() => /Layer \d+ (ready|reused)|^(Ready|Finished)/.test((document.querySelector(".status")?.textContent ?? "").trim()), null, { timeout: 120000 }).catch(() => {});
   log(`first image on screen after ${((Date.now() - tStart) / 1000).toFixed(1)} s`);
   await pg.waitForTimeout(2500);
   await shot("10-atelier-first-layer");
-  await pg.waitForFunction(() => /Ready|problem|Finished|could not|out of|error/i.test(document.querySelector(".status")?.textContent ?? "") && !document.querySelector(".layer-working"), null, { timeout: 240000 }).catch(() => {});
+  await pg.waitForFunction(() => /^(Ready|Finished)|could not|out of|error/i.test((document.querySelector(".status")?.textContent ?? "").trim()) && !document.querySelector(".layer-working"), null, { timeout: 240000 }).catch(() => {});
   await pg.waitForTimeout(6000);
   log("status: " + (await pg.locator(".status").innerText().catch(() => "")));
   log("metrics: " + (await pg.locator(".metrics").innerText().catch(() => "")).replace(/\n/g, " "));
@@ -119,9 +120,10 @@ if (phase === "turn") {
   await room(3);
   await pg.waitForTimeout(4000);
   const btn = pg.getByRole("button", { name: /Make it turn/ });
-  ok(await btn.count() === 1, "turn button shown for the try-on on screen");
+  const already = (await pg.locator("#turn").count()) === 1;
+  ok(already || (await btn.count()) === 1, already ? "turning views reused from the cache after a reload" : "turn button shown for the try-on on screen");
   const tT = Date.now();
-  await btn.click();
+  if (!already) await btn.click();
   await pg.waitForTimeout(3000);
   await shot("13-turn-working");
   await pg.waitForSelector("#turn", { timeout: 600000 }).catch(() => {});

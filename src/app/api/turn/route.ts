@@ -19,7 +19,7 @@ export async function POST(request: Request) {
     const b = await readJSON<{ image?: string; deg?: number; outfit?: string; consent?: boolean }>(request);
     if (b.consent !== true) throw new HttpError(403, "Consent is required.", "CONSENT_REQUIRED");
     const deg = Math.round(Number(b.deg));
-    if (!Number.isFinite(deg) || Math.abs(deg) > 180 || deg === 0) throw new HttpError(400, "Bad angle.");
+    if (!Number.isFinite(deg) || deg <= 0 || deg > 90) throw new HttpError(400, "Bad angle: 1 to 90 degrees (the other side is mirrored on the device).");
     const img = await cleanImage(fromDataUrl(b.image), { maxSide: 1024, minSide: 256 });
     const userToken = hfUserToken(request);
     // the visitor's own Hugging Face allowance is theirs to spend; ours is limited per visitor

@@ -21,7 +21,7 @@ export interface FigureCut {
 const inflight = new Map<string, Promise<FigureCut>>();
 
 export function figureCut(key: string, image: Blob): Promise<FigureCut> {
-  const k = `cut:v2:${key}`;
+  const k = `cut:v3:${key}`;
   let p = inflight.get(k);
   if (p) return p;
   p = (async () => {
@@ -34,7 +34,9 @@ export function figureCut(key: string, image: Blob): Promise<FigureCut> {
     let cut: HTMLCanvasElement | null = null;
     try {
       const r = await cutOut(c, undefined, 2048);
-      if (r && r.confident) cut = r.canvas;
+      // a photo of one person: any clean cut-out will do (a side view fills only ~10% of the frame,
+      // below the garment-crop confidence threshold)
+      if (r) cut = r.canvas;
     } catch {
       /* no WebGPU: try the plain-background remover below */
     }

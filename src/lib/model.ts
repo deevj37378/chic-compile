@@ -37,6 +37,8 @@ export interface Timings {
   /** engine time for this step (start to result) */
   engineMs?: number;
   uploadMs?: number;
+  /** every layer was reused from the cache: no try-on spent, nothing new to time */
+  cached?: boolean;
 }
 
 export interface TryOnCheck {
