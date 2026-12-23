@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "id": "sample-woman",
+  "aiGenerated": true,
+  "heightM": 1.66,
+  "photo": {
+    "file": "photo.webp",
+    "width": 615,
+    "height": 2043,
+    "top": 0.01909,
+    "bottom": 0.9814,
+    "centerX": 0.49919,
+    "footX": 0.59799,
+    "meanRGB": [
+      0.5569,
+      0.4566,
+      0.3785
+    ]
+  },
+  "splat": {
+    "file": "figure.spz",
+    "count": 261147,
+    "meanRGB": [
+      0.4867,
+      0.3991,
+      0.3291
+    ],
+    "removed": {
+      "faint": 242,
+      "fringe": 755
+    },
+    "straightenedDeg": {
+      "aboutZDeg": 7.9,
+      "aboutXDeg": 0.09
+    }
+  },
+  "maxTurnDeg": 22,
+  "photoTurnDeg": 22,
+  "source": {
+    "generator": "Z-Image-Turbo (Tongyi-MAI) on its free Hugging Face Space, seed 1001, 1152x2048",
+    "licence": "Model Apache-2.0. AI-generated image of no real person."
+  },
+  "createdAt": "2026-12-23T07:39:06.537Z"
+}

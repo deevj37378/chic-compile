@@ -12,8 +12,10 @@ Every asset and library used by Chic Compile, with its source and licence.
 
 | Asset | Source | Licence |
 | --- | --- | --- |
-| `reference/sample-person.jpg` | AI-generated sample person from the LHM++ repository | **To confirm before submission:** check the LHM++ repository licence and that redistribution of the sample image is allowed |
-| `public/splats/sample-person.ply` | 3D version of the sample person, made with the VAST-AI/TripoSplat Hugging Face Space | TripoSplat: MIT. Derived from the image above, so the image's licence also applies |
+| Sample woman (`public/figures/sample-woman/photo.webp`) | AI-generated with **Z-Image-Turbo** (Tongyi-MAI) on its free Hugging Face Space (`Tongyi-MAI/Z-Image-Turbo`), seed 1001, 1152×2048. Prompt in `pipeline/generate_person.py`. Not a real person; shown with an AI-generated label. | Model: Apache-2.0, which places no restriction on using the images it generates |
+| Background removal for the sample woman | **BiRefNet** (`ZhengPeng7/BiRefNet`, HR-matting weights) on its free Hugging Face Space | MIT |
+| 3D version (`public/figures/sample-woman/figure.spz`) | **TripoSplat** (`VAST-AI/TripoSplat`) on its free Hugging Face Space, then cleaned, straightened and written as SPZ by `src/lib/figure/splat.ts` | MIT; derived from the Apache-2.0 image above |
+| `reference/sample-person.*` | Sample person from the LHM++ repository, used only during milestone 1. No longer shipped in the app. | Not redistributed |
 
 ## Fonts
 
@@ -32,6 +34,9 @@ Every asset and library used by Chic Compile, with its source and licence.
 | @sparkjsdev/spark | MIT |
 | GSAP (with ScrollTrigger) | GSAP Standard "No Charge" License (https://gsap.com/standard-license) |
 | Playwright (screenshots, dev only) | Apache-2.0 |
+| @gradio/client (calls the free Hugging Face Spaces) | ISC |
+| sharp (image processing in the figure pipeline) | Apache-2.0 |
+| SPZ file format (Niantic, written by our own encoder) | MIT |
 
 ## Tools
 

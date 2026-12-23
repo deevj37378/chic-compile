@@ -5,7 +5,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { cameraAt, FIGURE_POS, sceneAt } from "@/lib/tour";
+import { cameraAt, FIGURE_FACING, FIGURE_POS, SAMPLE_FIGURE, sceneAt } from "@/lib/tour";
 import { currentP, tour } from "@/lib/progress";
 import { Figure } from "./Figure";
 
@@ -275,7 +275,14 @@ function CameraRig() {
 
   useFrame((_, dt) => {
     const p = currentP();
-    const fov = cameraAt(p, pos, look);
+    let fov = cameraAt(p, pos, look);
+    // development only: pin the camera for close-up screenshots
+    const o = process.env.NODE_ENV !== "production" ? (window as unknown as { __cam?: { pos: number[]; look: number[]; fov: number } }).__cam : undefined;
+    if (o) {
+      pos.fromArray(o.pos);
+      look.fromArray(o.look);
+      fov = o.fov;
+    }
     const cam = camera as THREE.PerspectiveCamera;
     // keep the horizontal framing on tall (phone) screens
     const aspect = size.width / size.height;
@@ -290,7 +297,7 @@ function CameraRig() {
     const k = tour.reducedMotion ? 0 : 1 - Math.exp(-dt * 2.5);
     d.x += (d.tx - d.x) * k;
     d.y += (d.ty - d.y) * k;
-    const amt = tour.reducedMotion ? 0 : 0.06;
+    const amt = tour.reducedMotion || o ? 0 : 0.06;
     cam.position.copy(pos);
     cam.position.x += d.x * amt * (p > 1.6 ? 1 : 6);
     cam.position.y -= d.y * amt * (p > 1.6 ? 0.6 : 3);
@@ -321,7 +328,7 @@ export default function Scene({ onReady }: { onReady: () => void }) {
       .catch(() => {});
   }, []);
   useEffect(() => {
-    // fetch the 9 MB splat only once the visitor heads into the house
+    // fetch the figure only once the visitor heads into the house
     let raf = 0;
     const check = () => {
       if (tour.p > 1.2) setShowFigure(true);
@@ -350,7 +357,7 @@ export default function Scene({ onReady }: { onReady: () => void }) {
         <BakedRoom name="hall" hiFrom={2.8} />
         <Ready onReady={onReady} />
       </Suspense>
-      {showFigure && <Figure position={FIGURE_POS} />}
+      {showFigure && <Figure id={SAMPLE_FIGURE} position={FIGURE_POS} facing={FIGURE_FACING} />}
     </Canvas>
   );
 }

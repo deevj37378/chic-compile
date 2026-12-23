@@ -38,7 +38,7 @@ export const STOPS: Stop[] = [
     label: "Atelier",
     index: "02",
     title: "The Atelier",
-    body: "A 3D you on the plinth. The designer will try three versions of one piece: safe, elevated and bold.",
+    body: "A life-size you on the plinth. The designer will try three versions of one piece: safe, elevated and bold.",
     note: "Sample figure · AI-generated visualisation, not a fit guarantee",
   },
   {
@@ -52,6 +52,11 @@ export const STOPS: Stop[] = [
 
 /** World anchors (three.js coordinates). */
 export const FIGURE_POS = new THREE.Vector3(11.2, 0.18, -3.0);
+/** The sample person in public/figures/ (made by scripts/make-figure.ts). */
+export const SAMPLE_FIGURE = "sample-woman";
+/** Where the Atelier stop looks from; the figure faces this point. */
+export const ATELIER_VIEW = new THREE.Vector3(7.95, 1.45, -2.55);
+export const FIGURE_FACING = Math.atan2(ATELIER_VIEW.x - FIGURE_POS.x, ATELIER_VIEW.z - FIGURE_POS.z);
 
 interface Key {
   p: number; // tour progress at which the camera passes this point
@@ -69,7 +74,7 @@ const KEYS: Key[] = [
   { p: 2, pos: [1.9, 1.6, -0.85], look: [4.7, 1.0, -5.6], fov: 54 },
   { p: 2.45, pos: [5.9, 1.5, -2.95], look: [9.5, 1.4, -3.05], fov: 52 },
   { p: 2.62, pos: [7.0, 1.5, -3.05], look: [11.0, 1.25, -3.0], fov: 50 },
-  { p: 3, pos: [7.95, 1.45, -2.55], look: [11.2, 1.0, -3.02], fov: 46 },
+  { p: 3, pos: [ATELIER_VIEW.x, ATELIER_VIEW.y, ATELIER_VIEW.z], look: [11.2, 1.0, -3.02], fov: 46 },
   { p: 3.4, pos: [10.4, 1.5, -4.55], look: [10.9, 1.45, -8.5], fov: 52 },
   { p: 3.62, pos: [10.9, 1.5, -6.0], look: [10.6, 1.4, -10.5], fov: 54 },
   { p: 4, pos: [11.3, 1.5, -6.75], look: [9.9, 1.3, -13.0], fov: 56 },

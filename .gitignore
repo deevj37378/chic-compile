@@ -10,3 +10,6 @@ hf.txt
 screenshots/
 *.tsbuildinfo
 *.blend
+.venv/
+pipeline/work/
+__pycache__/
