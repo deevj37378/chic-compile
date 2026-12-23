@@ -151,7 +151,7 @@ export function LookbookWall() {
   return (
     <group>
       {board && (
-        <mesh position={[7.05, 1.45, WALL_Z + 0.01]} onClick={() => setApp({ panel: "looks" })}>
+        <mesh position={[7.05, 1.45, WALL_Z + 0.01]} onClick={() => setApp({ panel: "looks", lookbookTab: "week" })}>
           <planeGeometry args={[2.6, 1.42]} />
           <meshBasicMaterial map={board} toneMapped={false} color={new THREE.Color(0.9, 0.86, 0.8)} />
         </mesh>

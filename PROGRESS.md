@@ -134,6 +134,47 @@ Zero Clothsy credits and zero Hugging Face runs: the test server runs with `LIMI
 - `test/unit/rooms-manifest.test.ts` fails if any room file changes without the manifest (and therefore its name) changing, if the client loads an unhashed room file, or if the cache headers change.
 - `scripts/test-room-cache.mjs`: one Chrome profile, first visit, then a changed file + new manifest, second visit: the changed file was fetched under its new name (PASS, 24 Dec).
 
+### 4. A wardrobe, closed by default — done
+- The open rails, hanging clothes, boxes, shelves, leaning mirror and the dim-corner rail are gone. A full-height oak built-in wardrobe (4 doors) runs along the closet's north wall and a slimmer accessories cupboard (2 doors) stands in the corner. The carcasses are baked; the doors are live (`src/components/Wardrobe.tsx`) so they swing open.
+- Captions "Open your wardrobe" and "Open your accessories" sit on the furniture as real buttons (click, tap, keyboard), also in the closet card, and the stylist can open them (`open_wardrobe`). Opening: doors swing ~105°, the inside lights up, the camera steps closer, then the grid opens. Closing the grid shuts the doors and steps back; scrolling away also closes it. Reduced motion: no animation.
+- The grid shows clothes like a shop's product photos on a soft studio sweep, in sections (Tops, Bottoms, Dresses, Layers, Indian wear, Shoes, Other) with search, section filters, availability, "Not worn lately" and "Needs a new photo" flags, and the full details page.
+- Measured: grid on screen 0.81–0.89 s after the click with 18 and with 100 pieces (cards use `content-visibility`, lazy images). Desktop and phone screenshots: `private/shots/wardrobe-*`.
+
+### 5. Accessories are separate — done
+- New types: bag, belt, watch, jewellery, sunglasses, hat, scarf, tie (plus "accessory"). They live in the accessories cupboard with their own sections; the tagger, names ("necklace" → jewellery) and shop feeds map to them. Everyday glasses stay part of the person's photo.
+- No saved picture shows a face or skin: when a person is in a clothes photo (MediaPipe pose), only that piece's own pixels are kept (MediaPipe labels: clothes, or accessories, never hair/face/skin), intersected with BiRefNet. If too little is left, the item keeps its tags with a plain type icon in its colour and is marked "Needs a new photo" (never tried on). The old plain-crop fallback cannot save a crop with a person any more. "Add a separate photo" and the new "Replace photo" refuse photos with a person in them.
+- Upgrade (once, idle): old "accessory" pieces get their specific type from their name; pictures where the pose model finds a person or a visible face are flagged "Needs a new photo". (A first version flagged a knitted jumper by mistake; now a body or a face is required.)
+- The planner returns matching accessories; the stylist suggests one or two and they stand on a small oak side table beside the figure.
+- Duplicates: a new piece that looks like one you own asks "Is this the same one as your …?" with "Yes, don't add it" / "No, it's another one".
+- Tests: accessory types and sections (`test/unit/accessories.test.ts`).
+
+### 7. Try-on correctness — done (not run: zero credits)
+- `src/lib/tryon/judge.ts`: every part must pass on its own (type ≥70, length ≥70, colour, pattern, face, skin, body, anatomy); the average can never hide a failure. The check now also says what it saw ("seenType", "seenLength"), so the message is "Wrong length: it should be above the knee, but it came out full length, to the ankle." Unit test: shorts-as-trousers with an average of 76+ fails.
+- Exact titles: "Navy athletic shorts, above the knee (bottoms)" from colour, name and a length for the type.
+- Whole garments only: pieces cut from someone wearing them, partial crops and icon-only pieces are refused for try-on with a plain reason and "Replace photo".
+- Each new layer is checked before the next one is built. A wrong layer stops the build and asks: "Try this layer again (1 try-on)", "Keep it and continue" or "Stop here"; stopping removes the wrong layer from the figure. No automatic retry spends a credit any more.
+- Before starting, the try-ons for every new layer are counted; if there are not enough, nothing starts and the message offers the most important piece alone or waiting, with the reset time in the visitor's own time ("5:30 AM tomorrow (your time)" in India) and saved looks/ideas meanwhile. Server messages carry `resetAt`; the browser shows local time.
+- The backup engine button appears only when `/api/quota` says it can run (switched on and GPU time left). Timing, match and engine sit behind "Details". Layer states say "looks right" / "not right" instead of scores.
+
+### 6. Clothes you do not own — done (search live; "See it on me" not run: zero credits)
+- `search_shops`: public Shopify `products.json` feeds, fetched with an honest client name ("ChicCompile/1.0 …"), one shop at a time with its crawl delay, cached for a day in the system temp folder (never in the repo).
+- Shops were checked on 24 Dec: robots.txt (Python's parser) and the terms page. Dropped because their terms forbid automated access: Libas, Fabindia, Red Tape, House of Masaba, Campus Sutra, Powerlook, Chumbak, The Pant Project, Style Union. Kept (no objection found): Rare Rabbit, Rareism, Snitch, Bonkers Corner, Nicobar, The Label Life, Kazo, Salt Attire, Andamen, The Bear House (western, formal, men's and women's), Suta and Okhai (Indian wear), Mochi and Neeman's (shoes). Note: with a client name containing "bot", every shop answered 403 (Cloudflare challenge); no challenge was bypassed.
+- Children's items, underwear, swimwear, see-through pieces, home goods and anything out of stock are removed; at most two products per shop; a named garment ("tuxedo") must be named in the title, so no bombers are offered for a tuxedo — none of these shops sells one today, and the stylist says so and offers the paste-a-link route.
+- Real searches (24 Dec): black midi dress → 6 dresses from Salt Attire, Rareism, The Label Life, Bonkers Corner; white sneakers → Neeman's, Snitch, Rare Rabbit; silk saree for a wedding → Okhai, Suta, Nicobar.
+- Product cards (chat and "What to buy next"): photo, name, ₹ price, shop, in stock, set size, "Open shop" and "See it on me". "See it on me" picks the first picture with no person in it, or isolates the garment from a model photo (clothes pixels only), keeps it under "Not owned: trying", and asks "Uses 1 try-on, you have N left" before anything is spent (a suit set is one picture and one try-on, and says so).
+- "Not owned: trying" items have "Bought it", "Remove", "Open shop" and an honest count of outfits they make with what you own ("makes no complete outfit … not worth buying unless …").
+- Product pictures are fetched on the server: https only, the shops' hosts and cdn.shopify.com only, DNS checked against private/loopback/link-local/CGNAT addresses on every redirect, 8 MB and image types only, re-encoded. Tests: `test/unit/shops.test.ts`.
+- Works in text and voice; "try that on" after a list uses the best match (`try_product`).
+
+### 9. Known problems — 1–5 and 7–9 done, 6 blocked
+1. "Week planner" opens the planner (the Lookbook remembers which tab was asked for); the week now starts on the visitor's own date (it used UTC and began on 23 Dec in India).
+2. "What to buy next": one idea per type and colour, at most two per type; each has "Real products" from the shops.
+3. Designer versions: always safe, elevated and bold; when the closet has no dressier or bolder piece, it adds a layer or accessory, or gives a styling change plus a shop search. Unit tested.
+4. The dark oval over saved looks was the "AI-generated" badge stretched top-to-bottom (it had both `top` and `bottom`); fixed. Saving the same pieces again updates the look; existing duplicates are merged once.
+5. Phone Atelier panel: see section 10.
+6. Turning: **blocked** — no Hugging Face runs allowed in this round, and the local FLUX turn runs only on this Mac. Every turning view is already checked before display (section 1); the limit stays ±90°.
+7. The stylist gets exact counts by type (`closet_by_type`). 8. A new message cancels the one still running. 9. "Mhm", "ok", "haan" and the like get "I'm here when you're ready." with no model call and no tool.
+
 ## Realism results (measured)
 **Try-on (Clothsy)**, sample model `public/samples/sample-person.jpg` (AI-generated, Z-Image-Turbo seed 1000):
 - Striped shirt alone: 16.2 s engine time, upload 0.26 s, download 0.95 s, 900×1600 output. Photoreal; face, hair, trousers and shoes kept; stripes kept; collar changed slightly.

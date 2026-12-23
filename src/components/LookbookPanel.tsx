@@ -18,7 +18,8 @@ function useLookUrl(look: Look | undefined) {
   return useBlobUrl(blob);
 }
 
-const iso = (d: Date) => d.toISOString().slice(0, 10);
+/** The visitor's own calendar date (not UTC: in India the day starts 5½ hours earlier). */
+const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 export function LookbookPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [looks, setLooks] = useState<Look[]>([]);
@@ -32,6 +33,11 @@ export function LookbookPanel({ open, onClose }: { open: boolean; onClose: () =>
   const [wx, setWx] = useState("");
   const [msg, setMsg] = useState("");
   const outfit = useApp((s) => s.outfit);
+  const startTab = useApp((s) => s.lookbookTab);
+  // open on the tab that was asked for (the "Week planner" button opens the planner)
+  useEffect(() => {
+    if (open) setTab(startTab);
+  }, [open, startTab]);
   const titleId = useId();
 
   const load = useCallback(async () => {
