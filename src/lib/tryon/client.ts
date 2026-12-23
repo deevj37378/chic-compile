@@ -3,6 +3,8 @@
  * one layer at a time (bottom, then top, then outer layer), caches every step, polls
  * every 2 seconds, measures how long each part takes and checks each result.
  */
+import { localiseReset } from "@/lib/reset";
+import { garmentTitle } from "./judge";
 import { getMeta, one, patch, put, setMeta } from "../closet/db";
 import type { Garment } from "../closet/types";
 import type { Person, Timings, TryOnCheck, TryOnStep } from "../model";
@@ -101,7 +103,7 @@ async function call<T>(url: string, init: RequestInit, signal?: AbortSignal): Pr
     throw new TryOnError(navigator.onLine === false ? "You are offline. Your outfit is kept; try again when you are back online." : "Could not reach the server. Try again.", "OFFLINE", true);
   }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok && r.status !== 202) throw new TryOnError(j.error ?? `The server answered ${r.status}.`, j.code ?? `HTTP_${r.status}`, !!j.retry || r.status >= 500, r.status);
+  if (!r.ok && r.status !== 202) throw new TryOnError(localiseReset(j.error ?? `The server answered ${r.status}.`, j.resetAt), j.code ?? `HTTP_${r.status}`, !!j.retry || r.status >= 500, r.status);
   return j as T;
 }
 
@@ -202,8 +204,10 @@ export async function runStep(inp: StepInput): Promise<{ step: TryOnStep; cached
   const hit = await one<TryOnStep>("tryons", key);
   if (hit) return { step: hit, cached: true };
 
-  const slot = tryOnSlot(garment.type) ?? "top";
-  const title = `${garment.name} (${slot === "one-piece" ? "one-piece" : slot === "bottom" ? "bottoms" : slot === "outer" ? "outer layer, worn over the top" : "top"})`;
+  // a set shown in one picture (a suit) is tried on as one outfit
+  const slot = (garment.shop?.pieces ?? 1) > 1 ? "one-piece" : tryOnSlot(garment.type) ?? "top";
+  // the exact garment, e.g. "Navy athletic shorts, above the knee (bottoms)"
+  const title = `${garmentTitle(garment)} (${slot === "one-piece" ? "one-piece" : slot === "bottom" ? "bottoms" : slot === "outer" ? "outer layer, worn over the top" : "top"})`;
   const t0 = performance.now();
   let reply: StartReply;
   let uploadMs = 0;
@@ -301,7 +305,8 @@ export async function checkStep(step: TryOnStep, person: Person, garment: Garmen
     person: await dataUrl(person.prepared, 768),
     garment: await dataUrl(await garmentImage(garment), 640),
     result: await dataUrl(step.image, 1024),
-    garmentName: `${garment.colour} ${garment.name}`.trim(),
+    garmentName: garmentTitle(garment),
+    garmentType: garment.type,
     previous: earlier.map((g) => `${g.colour} ${g.name}`.trim()),
   };
   const r = await call<Omit<TryOnCheck, "model" | "ms"> & { ms: number }>("/api/check/tryon", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }, signal);
@@ -331,8 +336,10 @@ export interface OutfitResult {
   steps: TryOnStep[];
   timings: Timings;
   checks: (TryOnCheck | null)[];
-  /** a step still failed its check after the retry: the visitor decides */
+  /** a layer failed its check and the visitor chose to stop there (later layers were not made) */
   failedCheck: { index: number; issues: string[] } | null;
+  /** layers the visitor chose to keep although their check failed */
+  accepted: number[];
 }
 
 /**
@@ -346,8 +353,11 @@ export async function runOutfit(opts: {
   garments: Garment[];
   onEvent: (e: OutfitEvent) => void;
   signal?: AbortSignal;
-  /** allowed to spend one extra try-on to retry a failed check */
-  allowRetry: () => boolean;
+  /**
+   * A new layer failed its check: never build the next layer on it without asking. Retry uses
+   * one more try-on; without an answer the outfit stops at the last good layer.
+   */
+  onBadLayer?: (index: number, garment: Garment, check: TryOnCheck) => Promise<"retry" | "continue" | "stop">;
 }): Promise<OutfitResult> {
   const { engine, person, onEvent, signal } = opts;
   const { wear } = layerOrder(opts.garments);
@@ -355,51 +365,48 @@ export async function runOutfit(opts: {
   const t0 = performance.now();
   let firstImageMs: number | undefined;
   const steps: TryOnStep[] = [];
-  const checks: Promise<TryOnCheck | null>[] = [];
   const attempts = new Map<number, number>();
 
-  const build = async (from: number) => {
-    for (let i = from; i < wear.length; i++) {
-      onEvent({ type: "step-start", index: i, garment: wear[i], total: wear.length });
-      const base: StepInput["base"] = i === 0 ? { kind: "person" } : { kind: "step", step: steps[i - 1] };
-      const { step, cached } = await runStep({ engine, person, garment: wear[i], base, signal, attempt: attempts.get(i) ?? 0 });
-      steps[i] = step;
-      steps.length = i + 1;
-      const elapsedMs = Math.round(performance.now() - t0);
-      firstImageMs ??= elapsedMs;
-      onEvent({ type: "step-image", index: i, step, cached, elapsedMs });
-      const earlier = wear.slice(0, i);
-      checks[i] = checkStep(step, person, wear[i], earlier, signal)
-        .then((check) => {
-          onEvent({ type: "step-check", index: i, step, check });
-          return check;
-        })
-        .catch((e) => {
-          if ((e as Error).name === "AbortError") throw e;
-          onEvent({ type: "check-error", index: i, message: e instanceof Error ? e.message : "The automatic check could not run." });
-          return null;
-        });
-    }
-  };
-
-  await build(0);
-  let results = await Promise.all(checks.slice(0, wear.length));
+  const results: (TryOnCheck | null)[] = [];
+  const accepted: number[] = [];
   let failedCheck: OutfitResult["failedCheck"] = null;
-  const bad = results.findIndex((c) => c && c.severe);
-  if (bad >= 0) {
-    if (opts.allowRetry()) {
-      onEvent({ type: "retry", index: bad, reason: results[bad]!.issues[0] ?? "The result did not match closely enough." });
-      attempts.set(bad, 1);
-      checks.length = bad;
-      await build(bad);
-      results = await Promise.all(checks.slice(0, wear.length));
-      const still = results.findIndex((c) => c && !c.pass);
-      if (still >= 0) failedCheck = { index: still, issues: results[still]!.issues };
-    } else failedCheck = { index: bad, issues: results[bad]!.issues };
+  for (let i = 0; i < wear.length; i++) {
+    onEvent({ type: "step-start", index: i, garment: wear[i], total: wear.length });
+    const base: StepInput["base"] = i === 0 ? { kind: "person" } : { kind: "step", step: steps[i - 1] };
+    const { step, cached } = await runStep({ engine, person, garment: wear[i], base, signal, attempt: attempts.get(i) ?? 0 });
+    steps[i] = step;
+    steps.length = i + 1;
+    const elapsedMs = Math.round(performance.now() - t0);
+    if (!cached) firstImageMs ??= elapsedMs;
+    onEvent({ type: "step-image", index: i, step, cached, elapsedMs });
+    // check this layer before anything is built on it
+    const check = await checkStep(step, person, wear[i], wear.slice(0, i), signal)
+      .then((c) => (onEvent({ type: "step-check", index: i, step, check: c }), c))
+      .catch((e) => {
+        if ((e as Error).name === "AbortError") throw e;
+        onEvent({ type: "check-error", index: i, message: e instanceof Error ? e.message : "The automatic check could not run." });
+        return null;
+      });
+    results[i] = check;
+    results.length = i + 1;
+    if (check && !check.pass) {
+      const choice = opts.onBadLayer ? await opts.onBadLayer(i, wear[i], check) : "stop";
+      if (choice === "retry") {
+        attempts.set(i, (attempts.get(i) ?? 0) + 1);
+        onEvent({ type: "retry", index: i, reason: check.issues[0] ?? "The result did not match." });
+        i--;
+        continue;
+      }
+      if (choice === "continue") accepted.push(i);
+      else {
+        // stop at the last good layer: the wrong one is not kept on the figure
+        failedCheck = { index: i, issues: check.issues };
+        steps.length = i;
+        results.length = i;
+        break;
+      }
+    }
   }
-  if (!failedCheck) {
-    const weak = results.findIndex((c) => c && !c.pass);
-    if (weak >= 0) failedCheck = { index: weak, issues: results[weak]!.issues };
-  }
-  return { steps, checks: results, failedCheck, timings: { firstImageMs, totalMs: Math.round(performance.now() - t0) } };
+  return { steps, checks: results, failedCheck, accepted, timings: { firstImageMs, totalMs: Math.round(performance.now() - t0) } };
 }
+

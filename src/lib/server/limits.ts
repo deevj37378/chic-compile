@@ -51,6 +51,12 @@ export async function get(key: string): Promise<number> {
   return e && e.until > Date.now() ? e.n : 0;
 }
 
+/** When the daily counters reset (shown to visitors in their own local time). */
+export const nextUtcMidnight = () => {
+  const d = new Date();
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1)).toISOString();
+};
+
 /** UTC day, so every counter resets at the same moment. */
 const day = () => new Date().toISOString().slice(0, 10);
 const DAY = 26 * 3600;
@@ -123,14 +129,14 @@ export async function spend(name: LimitName, v: Visitor, by = 1) {
   }
   const mine = await incr(`${name}:v:${v.id}:${d}`, DAY, by);
   if (v.judge) {
-    if (mine > p.judge) throw new HttpError(429, `Today's ${what} for this access code are used up. They reset at midnight UTC.`, "DAILY_LIMIT", { limit: name });
+    if (mine > p.judge) throw new HttpError(429, `Today's ${what} for this access code are used up. They reset at {reset}.`, "DAILY_LIMIT", { limit: name, resetAt: nextUtcMidnight() });
     return;
   }
   const [ip, site] = await Promise.all([incr(`${name}:ip:${v.ip}:${d}`, DAY, by), incr(`${name}:site:${d}`, DAY, by)]);
   if (mine > p.visitor || ip > p.ip)
-    throw new HttpError(429, `You have used today's free ${what} (${p.visitor} a day). They reset at midnight UTC.`, "DAILY_LIMIT", { limit: name });
+    throw new HttpError(429, `You have used today's free ${what} (${p.visitor} a day). They reset at {reset}.`, "DAILY_LIMIT", { limit: name, resetAt: nextUtcMidnight() });
   if (site > p.site)
-    throw new HttpError(429, `Chic Compile has used all of today's ${what}. They reset at midnight UTC.`, "SITE_LIMIT", { limit: name });
+    throw new HttpError(429, `Chic Compile has used all of today's ${what}. They reset at {reset}.`, "SITE_LIMIT", { limit: name, resetAt: nextUtcMidnight() });
 }
 
 /** Give a use back (the service failed, so nothing was really spent). */

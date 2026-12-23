@@ -2,6 +2,7 @@
  * The visitor's own photos. The original stays on this device; an upright,
  * metadata-free copy is what gets checked and sent for try-on.
  */
+import { localiseReset } from "@/lib/reset";
 import { all, del, getMeta, put, setMeta } from "./closet/db";
 import { PhotoError, sniff } from "./closet/image";
 import type { Person, PersonCheck } from "./model";
@@ -44,7 +45,7 @@ export async function checkPhoto(prepared: Blob, signal?: AbortSignal): Promise<
     throw new Error("Could not reach the server to check the photo. Check your connection and try again.");
   }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error ?? "The photo check did not run. Try again.");
+  if (!r.ok) throw new Error(localiseReset(j.error ?? "The photo check did not run. Try again.", j.resetAt));
   return { ok: j.ok, blocking: j.blocking, issues: j.issues ?? [], passed: j.passed ?? [], adult: j.adult, at: Date.now() };
 }
 

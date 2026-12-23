@@ -6,6 +6,7 @@
 import { cleanImage, errorResponse, fromDataUrl, json, readJSON, sameOrigin, visitor } from "@/lib/server/http";
 import { FAST_VISION, GeminiError, generateJSON, IMAGE_SAFETY } from "@/lib/server/gemini";
 import { spend } from "@/lib/server/limits";
+import { expectedLength, judge } from "@/lib/tryon/judge";
 
 export const maxDuration = 60;
 
@@ -24,11 +25,13 @@ const SCHEMA = {
     details: { type: "INTEGER" },
     anatomy: { type: "INTEGER" },
     issues: { type: "ARRAY", items: { type: "STRING" } },
+    seenType: { type: "STRING" },
+    seenLength: { type: "STRING" },
   },
-  required: ["samePerson", "face", "skin", "hair", "body", "garmentType", "colour", "pattern", "length", "details", "anatomy", "issues"],
+  required: ["seenType", "seenLength", "samePerson", "face", "skin", "hair", "body", "garmentType", "colour", "pattern", "length", "details", "anatomy", "issues"],
 };
 
-type R = { samePerson: boolean } & Record<"face" | "skin" | "hair" | "body" | "garmentType" | "colour" | "pattern" | "length" | "details" | "anatomy", number> & { issues: string[] };
+type R = { samePerson: boolean } & Record<"face" | "skin" | "hair" | "body" | "garmentType" | "colour" | "pattern" | "length" | "details" | "anatomy", number> & { issues: string[]; seenType?: string; seenLength?: string };
 
 const clamp = (n: unknown) => Math.max(0, Math.min(100, Math.round(Number(n) || 0)));
 
@@ -36,7 +39,7 @@ export async function POST(request: Request) {
   try {
     sameOrigin(request);
     const v = visitor(request);
-    const b = await readJSON<{ person?: string; garment?: string; result?: string; garmentName?: string; previous?: string[] }>(request);
+    const b = await readJSON<{ person?: string; garment?: string; result?: string; garmentName?: string; garmentType?: string; previous?: string[] }>(request);
     await spend("model", v);
     const [person, garment, result] = await Promise.all([
       cleanImage(fromDataUrl(b.person), { maxSide: 768, minSide: 128 }),
@@ -44,9 +47,11 @@ export async function POST(request: Request) {
       cleanImage(fromDataUrl(b.result), { maxSide: 1024, minSide: 128 }),
     ]);
     const name = String(b.garmentName ?? "the garment").slice(0, 80);
+    const length = expectedLength(String(b.garmentType ?? ""), name);
     const kept = (b.previous ?? []).map((s) => String(s).slice(0, 60)).slice(0, 4);
     const prompt = `Image 1 is the original photo of a person. Image 2 is a garment ("${name}"). Image 3 is an AI virtual try-on: the same person wearing that garment.
 First decide samePerson: is the person in image 3 the same individual as in image 1? Compare closely, feature by feature: face shape, eyes, eyebrows, nose, lips, jawline, hairline, hair length and parting, skin tone. Two similar-looking people are NOT the same person. Answer false if you are not confident.
+First look at image 3 on its own and say what is worn from the waist down or as the main garment: seenType (e.g. "long trousers", "shorts", "knee-length dress", "shirt") and seenLength (e.g. "full length, to the ankle", "above the knee", "short sleeves").
 Then score image 3 from 0 to 100 on each item (100 = indistinguishable from what it should be):
 - face: same face and identity as image 1 (score below 40 if samePerson is false)
 - skin: same skin tone as image 1
@@ -55,7 +60,7 @@ Then score image 3 from 0 to 100 on each item (100 = indistinguishable from what
 - garmentType: the garment worn is the same kind as image 2 (shirt, trousers, dress...)
 - colour: same colour as image 2
 - pattern: same pattern or texture as image 2 (plain counts as a pattern)
-- length: same length and cut (sleeve length, hem, rise) as image 2
+- length: same length and cut (sleeve length, hem, rise) as image 2${length ? ` (it should be ${length}; score below 30 if it is clearly longer or shorter)` : ""}
 - details: logos, prints, buttons, collar and pockets of image 2 are kept
 - anatomy: hands, arms, legs and feet look natural, with no extra or missing limbs or fingers
 ${kept.length ? `Other garments the person should still be wearing from earlier layers: ${kept.join(", ")}. Mention it as an issue if one of them is gone or changed.` : ""}
@@ -77,13 +82,13 @@ ${IMAGE_SAFETY}`;
       garment: { type: clamp(r.garmentType), colour: clamp(r.colour), pattern: clamp(r.pattern), length: clamp(r.length), details: clamp(r.details) },
       anatomy: clamp(r.anatomy),
     };
-    const vals = [...Object.values(s.person), ...Object.values(s.garment), s.anatomy];
-    const score = Math.round(vals.reduce((a, x) => a + x, 0) / vals.length);
-    const min = Math.min(...vals);
-    const pass = score >= 75 && min >= 50 && s.person.face >= 65 && s.garment.type >= 60;
-    // worth spending a credit on a second attempt only when it is clearly wrong
-    const severe = score < 55 || s.garment.type < 50 || s.person.face < 45 || s.garment.colour < 45 || s.anatomy < 40;
-    return json({ score, pass, severe, ...s, issues: (r.issues ?? []).map((x) => String(x).slice(0, 160)).slice(0, 6), ms: Date.now() - t0 }, 200, v.setCookie ? { "set-cookie": v.setCookie } : {});
+    const seenType = String(r.seenType ?? "").slice(0, 60);
+    const seenLength = String(r.seenLength ?? "").slice(0, 60);
+    // each part must pass on its own (src/lib/tryon/judge.ts)
+    const { score, pass, failed } = judge({ ...s, seenType, seenLength }, { name, length });
+    const severe = !pass;
+    const issues = [...failed, ...(r.issues ?? []).map((x) => String(x).slice(0, 160))].slice(0, 6);
+    return json({ score, pass, severe, ...s, seenType, seenLength, issues, ms: Date.now() - t0 }, 200, v.setCookie ? { "set-cookie": v.setCookie } : {});
   } catch (e) {
     if (e instanceof GeminiError) return json({ error: e.message, code: e.code }, e.status);
     return errorResponse(e);

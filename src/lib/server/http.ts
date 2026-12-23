@@ -22,7 +22,8 @@ export class HttpError extends Error {
 }
 
 export function errorResponse(e: unknown) {
-  if (e instanceof HttpError) return json({ error: e.message, code: e.code, ...e.extra }, e.status);
+  // "{reset}" falls back to UTC; the browser shows resetAt in the visitor's own time (lib/reset.ts)
+  if (e instanceof HttpError) return json({ error: e.message.replace("{reset}", "midnight UTC"), code: e.code, ...e.extra }, e.status);
   console.warn("unexpected server error:", e instanceof Error ? e.name + ": " + e.message.slice(0, 200) : "unknown");
   return json({ error: "Something went wrong on the server. Please try again." }, 500);
 }

@@ -2,6 +2,7 @@
 import { errorResponse, json, visitor } from "@/lib/server/http";
 import { durable, remaining } from "@/lib/server/limits";
 import { clothsyCredits } from "@/lib/server/tryon/clothsy";
+import { fashn } from "@/lib/server/tryon/fashn";
 
 let creditsCache: { at: number; value: number | null } | null = null;
 
@@ -17,6 +18,8 @@ export async function GET(request: Request) {
         clothsy: { configured: !!process.env.CLOTHSY_API_KEY, credits: creditsCache.value },
         gemini: { configured: !!process.env.GEMINI_API_KEY },
         hf: { configured: !!process.env.HF_TOKEN },
+        // shown only when it can really run: not switched off, and GPU time left today
+        backup: { available: fashn.configured() && gpu.remaining > 0 },
         remaining: {
           tryon: creditsCache.value === null ? tryon.remaining : Math.min(tryon.remaining, Math.max(0, creditsCache.value - (v.judge ? 0 : 5))),
           tryonLimit: tryon.limit,

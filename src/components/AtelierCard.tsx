@@ -6,7 +6,7 @@ import { TYPE_LABEL, type Garment } from "@/lib/closet/types";
 import { LIGHTING_LABEL, type Lighting } from "@/lib/model";
 import { SLOT_OF, tryOnSlot } from "@/lib/outfits/rules";
 import { setApp, useApp } from "@/lib/app/state";
-import { cancelOutfit, clearOutfit, markWorn, saveLook, wearOutfit } from "@/lib/app/outfit";
+import { cancelOutfit, clearOutfit, decideBadLayer, markWorn, saveLook, wearOutfit } from "@/lib/app/outfit";
 import { askStylist } from "./ui/events";
 import { onTurnStatus, startTurnaround, turnStatus, TURN_ANGLES } from "@/lib/figure/turnaround";
 import { useBlobUrl } from "./ui/useBlobUrl";
@@ -82,7 +82,8 @@ export function AtelierCard() {
                   {st === "working" && "putting on…"}
                   {st === "waiting" && "next"}
                   {st === "done" && "checking…"}
-                  {st === "checked" && c && (c.pass ? `match ${c.score}` : `check: ${c.score}`)}
+                  {st === "checked" && c && (c.pass || o.accepted?.includes(i) ? "looks right" : "not right")}
+                  {!o.steps[i] && o.failedCheck?.index === i && "left off"}
                 </span>
               </li>
             );
@@ -109,20 +110,43 @@ export function AtelierCard() {
               Try again
             </button>
           )}
-          {o.engine === "clothsy" && ["INSUFFICIENT_CREDITS", "UNAVAILABLE", "DAILY_LIMIT", "SITE_LIMIT", "CONNECTION_ERROR"].includes(o.error.code) && (
+          {o.engine === "clothsy" && quota?.backup?.available && ["INSUFFICIENT_CREDITS", "UNAVAILABLE", "DAILY_LIMIT", "SITE_LIMIT", "CONNECTION_ERROR"].includes(o.error.code) && (
             <button className="btn btn-small" onClick={() => wearOutfit([...o.garmentIds, ...o.extraIds], { engine: "fashn" })}>
-              Use the backup engine (FASHN, lower resolution)
+              Try the free backup (lower resolution)
             </button>
           )}
         </div>
       )}
-      {o.failedCheck && (
+      {o.badLayer && (
+        <div className="bad-layer" role="alertdialog" aria-labelledby="bad-layer-title">
+          <p id="bad-layer-title">
+            <strong>The {o.badLayer.name} is not right:</strong> {o.badLayer.issues.join(" ") || "it does not match the garment."}
+          </p>
+          <p className="small muted">Nothing is built on it until you choose.</p>
+          <div className="row">
+            {o.badLayer.canRetry && (
+              <button className="btn btn-primary btn-small" onClick={() => decideBadLayer("retry")}>
+                Try this layer again (1 try-on)
+              </button>
+            )}
+            <button className="btn btn-small" onClick={() => decideBadLayer("continue")}>
+              Keep it and continue
+            </button>
+            <button className="btn btn-small" onClick={() => decideBadLayer("stop")}>
+              Stop here
+            </button>
+          </div>
+        </div>
+      )}
+      {o.failedCheck && !o.badLayer && (
         <p className="note">
-          The automatic check is not happy with layer {o.failedCheck.index + 1}: {o.failedCheck.issues.join(" ") || "it does not match the garment closely."} You can keep it, try another photo of the garment, or ask the stylist.
+          The {byId.get(o.garmentIds[o.failedCheck.index])?.name ?? `layer ${o.failedCheck.index + 1}`} was not right ({o.failedCheck.issues.join(" ") || "it did not match the garment"}), so it was left off. A clearer photo of the piece on its own usually helps.
         </p>
       )}
 
       {(o.steps.length > 0 || running) && (
+        <details className="details-link">
+          <summary>Details</summary>
         <dl className="metrics" aria-label="Try-on measurements">
           {o.timings.cached && o.status === "done" ? (
             <div style={{ gridColumn: "span 2" }}>
@@ -152,6 +176,7 @@ export function AtelierCard() {
             <dd>{o.engine === "clothsy" ? "Clothsy" : "FASHN"}</dd>
           </div>
         </dl>
+        </details>
       )}
 
       {running && (

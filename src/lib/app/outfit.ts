@@ -3,6 +3,8 @@
  * so both do exactly the same real thing.
  */
 import { BLOCKED_GARMENT, blockedGarmentName } from "../safety/text";
+import { localResetTime } from "../reset";
+import { SLOT_OF } from "../outfits/rules";
 import { all, del, getMeta, listGarments, one, put, setMeta } from "../closet/db";
 import type { Garment } from "../closet/types";
 import type { DayPlan, Look, Person, TryOnStep } from "../model";
@@ -28,10 +30,12 @@ export interface WearResult {
   score?: number | null;
   issues?: string[];
   cached?: boolean;
+  /** not enough try-ons for the whole outfit: the one piece worth trying on its own */
+  suggestOnly?: string;
 }
 
 /** Remaining try-ons this visitor may spend; null when unknown. */
-const tryonsLeft = () => getApp().quota?.remaining.tryon ?? null;
+export const tryonsLeft = () => getApp().quota?.remaining.tryon ?? null;
 
 /**
  * Put these garments on the current person. Resolves when the look is finished and checked.
@@ -51,6 +55,9 @@ export async function wearOutfit(
   // nobody is ever shown undressed: restricted items never reach a try-on (the server checks the picture too)
   const restricted = chosen.filter((g) => blockedGarmentName(`${g.name} ${g.type}`));
   if (restricted.length) return { ok: false, message: BLOCKED_GARMENT };
+  // try-ons use the whole garment: never an icon, a partial crop, or a crop from someone wearing it
+  const noPhoto = chosen.filter((g) => (g.needsPhoto || g.fromWorn || g.visibility === "partial") && layerOrder([g]).wear.length);
+  if (noPhoto.length) return { ok: false, message: `${noPhoto.map((g) => g.name).join(", ")} ${noPhoto.length === 1 ? "needs" : "need"} a photo of the whole piece on its own (laid flat, hung up or held up) before it can be tried on. Open it in the wardrobe and choose “Replace photo”.` };
   const off = chosen.filter((g) => (g.status ?? "available") !== "available" && !g.wishlist);
   if (off.length) return { ok: false, message: `${off.map((g) => g.name).join(", ")} ${off.length === 1 ? "is" : "are"} marked as not available.` };
   const { wear, extras } = layerOrder(chosen);
@@ -61,8 +68,19 @@ export async function wearOutfit(
   const engine = opts.engine ?? "clothsy";
   if (engine === "clothsy" && left !== null) {
     const need = await newStepsNeeded(person, wear, engine);
-    if (need > 0 && left < need)
-      return { ok: false, message: `This outfit needs ${need} new try-on${need === 1 ? "" : "s"} and ${left === 0 ? "none are" : `only ${left} ${left === 1 ? "is" : "are"}`} left today. Choose fewer layers, or wait until tomorrow.` };
+    if (need > 0 && left < need) {
+      // never start half an outfit: offer the most important piece, or waiting
+      const key = wear.find((g) => SLOT_OF[g.type] === "onePiece") ?? wear.find((g) => SLOT_OF[g.type] === "top") ?? wear.find((g) => SLOT_OF[g.type] === "outer") ?? wear[0];
+      const when = localResetTime(nextUtcMidnightClient());
+      return {
+        ok: false,
+        suggestOnly: left > 0 ? key.id : undefined,
+        message:
+          left > 0
+            ? `This outfit needs ${need} new try-ons and only ${left} ${left === 1 ? "is" : "are"} left today, so it was not started. You could try just the ${key.name} now, or wait until ${when} when try-ons reset. Saved looks and outfit ideas are free meanwhile.`
+            : `No try-ons are left today. They reset at ${when}. Saved looks and outfit ideas are free meanwhile.`,
+      };
+    }
     if (need > 0 && left - need <= 0 && opts.confirmLast && !(await opts.confirmLast(need))) return { ok: false, message: "Cancelled: kept your last try-ons." };
   }
 
@@ -78,10 +96,16 @@ export async function wearOutfit(
       person,
       garments: wear,
       signal,
-      allowRetry: () => {
-        const l = tryonsLeft();
-        return l === null || l > 1;
-      },
+      onBadLayer: (index, garment, check) =>
+        new Promise((resolve) => {
+          const l = tryonsLeft();
+          setOutfit({ badLayer: { index, name: garment.name, issues: check.issues, canRetry: l === null || l > 0 }, message: `Layer ${index + 1} is not right. Nothing more is made until you choose.` });
+          badLayerChoice = (c) => {
+            badLayerChoice = null;
+            setOutfit({ badLayer: null });
+            resolve(c);
+          };
+        }),
       onEvent: (e) => {
         const o = getApp().outfit;
         if (e.type === "step-start") setOutfit({ working: e.index, message: `Layer ${e.index + 1} of ${e.total}: putting on ${e.garment.name}…` });
@@ -98,7 +122,7 @@ export async function wearOutfit(
           setOutfit({ checks });
         }
         if (e.type === "check-error") setOutfit({ checkErrors: [...o.checkErrors, e.message] });
-        if (e.type === "retry") setOutfit({ message: `Layer ${e.index + 1} did not match closely (${e.reason}). Trying once more…` });
+        if (e.type === "retry") setOutfit({ message: `Trying layer ${e.index + 1} again…` });
       },
     });
     const final = r.checks.filter(Boolean) as NonNullable<(typeof r.checks)[number]>[];
@@ -107,10 +131,11 @@ export async function wearOutfit(
       steps: r.steps,
       checks: r.checks,
       failedCheck: r.failedCheck,
+      accepted: r.accepted,
       timings: { ...getApp().outfit.timings, totalMs: r.timings.totalMs, firstImageMs: getApp().outfit.timings.firstImageMs, cached: !anyNew },
       status: "done",
       working: null,
-      message: r.failedCheck ? "Finished. The automatic check has a note below." : "Ready.",
+      message: r.failedCheck ? `Stopped at layer ${r.failedCheck.index + 1}: the last good layer is shown.` : "Ready.",
     });
     if (anyNew) refreshQuota();
     return {
@@ -134,7 +159,19 @@ export async function wearOutfit(
   }
 }
 
+const nextUtcMidnightClient = () => {
+  const d = new Date();
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1)).toISOString();
+};
+
+/** The visitor's answer when a layer is wrong (Atelier card or stylist). */
+let badLayerChoice: ((c: "retry" | "continue" | "stop") => void) | null = null;
+export function decideBadLayer(c: "retry" | "continue" | "stop") {
+  badLayerChoice?.(c);
+}
+
 export function cancelOutfit() {
+  badLayerChoice?.("stop");
   ctrl?.abort();
 }
 
@@ -177,8 +214,9 @@ export async function saveLook(name?: string): Promise<Look | null> {
     reason: o.reason,
     createdAt: Date.now(),
   };
-  // the same picture saved again updates that look instead of hanging a copy
-  const same = (await all<Look>("looks")).find((l) => l.personId === pid && l.stepKeys.join() === look.stepKeys.join());
+  // the same picture, or the same pieces on the same person, updates that look instead of hanging a copy
+  const pieces = (l: Pick<Look, "garmentIds" | "extraIds">) => [...l.garmentIds, ...l.extraIds].sort().join();
+  const same = (await all<Look>("looks")).find((l) => l.personId === pid && (l.stepKeys.join() === look.stepKeys.join() || pieces(l) === pieces(look)));
   if (same) look.id = same.id;
   const prev = same ?? (o.lookId ? await one<Look>("looks", o.lookId) : undefined);
   if (prev) Object.assign(look, { favourite: prev.favourite, createdAt: prev.createdAt, name: name?.trim() || prev.name, turnKey: prev.turnKey });
