@@ -243,7 +243,7 @@ export interface Candidate {
 
 /** New outfits a candidate purchase would add to the closet, counted by the same rules. */
 export function outfitsUnlocked(closet: Garment[], c: Candidate, need: Need = {}): number {
-  const fake: Garment = {
+  const candidate: Garment = {
     id: "__candidate__",
     name: `${c.colour} ${c.type}`,
     type: c.type,
@@ -262,7 +262,7 @@ export function outfitsUnlocked(closet: Garment[], c: Candidate, need: Need = {}
     source: { file: "", box: null },
     createdAt: 0,
   };
-  return combinations([...closet, fake], { ...need, mustInclude: ["__candidate__"] }).length;
+  return combinations([...closet, candidate], { ...need, mustInclude: ["__candidate__"] }).length;
 }
 
 /** Closet gaps, best first: types that unlock the most new outfits in neutral colours. */

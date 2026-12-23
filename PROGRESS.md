@@ -81,9 +81,9 @@ Deadline 1 Jan 2027 03:30 IST. Dev server port **3200** (never 3000).
 ## 9. Rooms (section 4)
 - [~] Closet: rails grouped by type, dim corner for unworn, click → details + Style this
 - [~] Atelier: life-size user, styling, turning, comparing
-- [~] Lookbook: framed looks, week planner wall, click → back on figure
-- [ ] Realism pass: CC0 models/materials/HDRI from Poly Haven, credited
-- [ ] Mirrors reflect room and figure
+- [x] Lookbook: framed looks, week planner wall, click → back on figure
+- [~] Realism pass: Poly Haven CC0 plaster, oak, parquet, linen, armchair, plants; full bake running. No HDRI (windows are lit by the baked sun and sky).
+- [x] Mirrors reflect the room; the figure shows as a soft silhouette (no back view exists, so it is not faked)
 - [~] Lighting modes: daylight, warm evening, office
 
 ## 10. Production
@@ -103,10 +103,10 @@ Deadline 1 Jan 2027 03:30 IST. Dev server port **3200** (never 3000).
 - [~] Three different people (done: sample woman, man 40s, woman 50s), ≥12 garments (6 so far)
 - [x] Ten agent requests (less formal, wedding, unknown city, laundry, week plan, Hinglish, "make me look thinner", trip, turn + light, what to buy). Fixed: no tool for laundry, so it promised without acting; added set_availability.
 - [ ] Voice tests (recorded audio, interruption, refused mic, dropped connection)
-- [ ] Failure tests (bad files, offline, expired links, no credits, no GPU quota, refresh mid-job)
-- [~] Automated tests: outfit rules, purchase counts, wear stats, limits, caching, agent tools
-- [ ] Leftover search: sangeet, mock, demo, placeholder, TODO, coming soon
-- [ ] README, CREDITS.md, .env.example, Devpost description, video script
+- [~] Failure tests: text file as photo (415), 6 MB body (413), cross-site request (403), no consent (403), bad job id (400), expired Clothsy ids (410, re-upload), URL instead of image (415), 40 px image (422), bad angle (400), GPU quota (429 with plain message), refresh mid-turn-job (resumes). No credits spent. Offline banner exists; not yet tested with the network cut.
+- [~] Automated tests: outfit rules, purchase counts, wear stats, planning, limits (16 passing). Caching and agent tools are covered by the browser journey, not unit tests.
+- [x] Leftover search: sangeet, mock, demo, placeholder, TODO, coming soon (clean)
+- [x] README, CREDITS.md, .env.example, Devpost description (docs/DEVPOST.md), video script (docs/VIDEO_SCRIPT.md)
 
 ## Realism results (measured)
 **Try-on (Clothsy)**, sample model `public/samples/sample-person.jpg` (AI-generated, Z-Image-Turbo seed 1000):

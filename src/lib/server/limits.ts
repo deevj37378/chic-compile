@@ -128,7 +128,7 @@ export async function spend(name: LimitName, v: Visitor, by = 1) {
   if (mine > p.visitor || ip > p.ip)
     throw new HttpError(429, `You have used today's free ${what} (${p.visitor} a day). They reset at midnight UTC.`, "DAILY_LIMIT", { limit: name });
   if (site > p.site)
-    throw new HttpError(429, `This free demo has used all of today's ${what}. They reset at midnight UTC.`, "SITE_LIMIT", { limit: name });
+    throw new HttpError(429, `Chic Compile has used all of today's ${what}. They reset at midnight UTC.`, "SITE_LIMIT", { limit: name });
 }
 
 /** Give a use back (the service failed, so nothing was really spent). */

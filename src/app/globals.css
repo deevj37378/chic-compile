@@ -1949,3 +1949,22 @@ html:has(.doc) {
     animation: none;
   }
 }
+
+/* the Atelier panel folds away on phones so the figure is fully visible */
+.card .fold {
+  display: none;
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+@media (max-width: 640px) {
+  .card .fold {
+    display: grid;
+  }
+  .card.is-folded .atelier-card {
+    display: none;
+  }
+  .card.is-folded {
+    padding-bottom: 14px;
+  }
+}

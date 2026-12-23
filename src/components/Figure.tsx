@@ -39,6 +39,7 @@ const frag = /* glsl */ `
   uniform float uKey;
   uniform float uOpacity;
   uniform float uFramed;
+  uniform float uMirror;
   varying vec2 vUv;
   void main() {
     vec4 a = texture2D(mapA, vUv);
@@ -54,6 +55,8 @@ const frag = /* glsl */ `
     float side = 1.0 + uKey * (0.5 - vUv.x);
     float foot = mix(0.86, 1.0, smoothstep(0.0, 0.05, vUv.y));
     vec3 col = c.rgb * uTint * side * foot;
+    // seen in the mirror: the back, which we do not have, so a soft back-lit silhouette
+    if (uMirror > 0.5) col = mix(col, vec3(dot(col, vec3(0.299, 0.587, 0.114))), 0.7) * 0.2;
     gl_FragColor = vec4(col, c.a * uOpacity);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -167,9 +170,10 @@ export function Figure({ position }: { position: THREE.Vector3; facing?: number 
       new THREE.ShaderMaterial({
         vertexShader: vert,
         fragmentShader: frag,
+        side: THREE.DoubleSide,
         transparent: true,
         depthWrite: true,
-        uniforms: { mapA: { value: null }, mapB: { value: null }, uMix: { value: 0 }, uTint: { value: new THREE.Color() }, uKey: { value: 0.1 }, uOpacity: { value: 0 }, uFramed: { value: 0 } },
+        uniforms: { mapA: { value: null }, mapB: { value: null }, uMix: { value: 0 }, uTint: { value: new THREE.Color() }, uKey: { value: 0.1 }, uOpacity: { value: 0 }, uFramed: { value: 0 }, uMirror: { value: 0 } },
       }),
     [],
   );
@@ -283,7 +287,20 @@ export function Figure({ position }: { position: THREE.Vector3; facing?: number 
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0.02]} material={shadow} renderOrder={1}>
           <planeGeometry args={[size.w * 2, size.w * 0.75]} />
         </mesh>
-        {front && <mesh geometry={geo} material={mat} renderOrder={2} />}
+        {front && (
+          <mesh
+            geometry={geo}
+            material={mat}
+            renderOrder={2}
+            onBeforeRender={(_r, _s, cam) => {
+              const m = cam !== camera ? 1 : 0;
+              if (mat.uniforms.uMirror.value !== m) {
+                mat.uniforms.uMirror.value = m;
+                mat.uniformsNeedUpdate = true;
+              }
+            }}
+          />
+        )}
       </group>
     </group>
   );

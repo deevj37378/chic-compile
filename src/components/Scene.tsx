@@ -9,6 +9,7 @@ import { currentP, tour } from "@/lib/progress";
 import { Figure, LIGHT } from "./Figure";
 import { LookbookWall } from "./LookbookWall";
 import { Props } from "./Props";
+import { Mirrors } from "./Mirrors";
 import { registerCapture } from "./sceneBridge";
 import { getApp, subscribeApp } from "@/lib/app/state";
 import { ClosetRail } from "./ClosetRail";
@@ -359,6 +360,7 @@ export default function Scene({ onReady }: { onReady: () => void }) {
       </Suspense>
       {showFigure && <ClosetRail />}
       {showFigure && <Props />}
+      {showFigure && <Mirrors />}
       {showFigure && <Figure position={FIGURE_POS} facing={FIGURE_FACING} />}
       {showFigure && <LookbookWall />}
       <Capture />

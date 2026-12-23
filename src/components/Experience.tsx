@@ -49,6 +49,7 @@ export default function Experience() {
   const [dropFiles, setDropFiles] = useState<File[] | null>(null);
   const [dropHint, setDropHint] = useState(false);
   const [online, setOnline] = useState(true);
+  const [folded, setFolded] = useState(false);
   const personUrl = useBlobUrl(person?.prepared);
 
   useEffect(() => {
@@ -261,7 +262,12 @@ export default function Experience() {
       </section>
 
       {s.title && (
-        <aside className={`card card-${s.id}`} key={s.id} aria-live="polite">
+        <aside className={`card card-${s.id}${folded && s.id === "atelier" ? " is-folded" : ""}`} key={s.id} aria-live="polite">
+          {s.id === "atelier" && (
+            <button className="icon-btn fold" aria-expanded={!folded} aria-label={folded ? "Show the Atelier panel" : "Fold the panel to see the figure"} onClick={() => setFolded((f) => !f)}>
+              <span aria-hidden="true">{folded ? "▴" : "▾"}</span>
+            </button>
+          )}
           <p className="card-index">{s.index}</p>
           <h2>{s.title}</h2>
           {s.id !== "atelier" && <p>{s.body}</p>}
