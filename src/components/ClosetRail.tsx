@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import * as THREE from "three";
 import { listGarments, onClosetChange } from "@/lib/closet/db";
 import type { Garment, GarmentType } from "@/lib/closet/types";
+import { SLOT_OF, wearStats } from "@/lib/outfits/rules";
 
 /**
  * The visitor's own clothes on the brass rail along the Living Closet's north wall.
@@ -15,6 +16,9 @@ import type { Garment, GarmentType } from "@/lib/closet/types";
 
 // three.js world coordinates (metres) of the baked north rail (blender/build_rooms.py)
 const RAIL = { x0: 0.6, x1: 4.4, z: -5.45, bar: 1.75 };
+/** the bronze rail in the dim north-east corner: pieces with no wear recorded in 90 days */
+const DIM = { x0: 5.2, x1: 6.6, z: -5.5, bar: 1.75 };
+const ORDER = ["outer", "top", "onePiece", "bottom", "extra"];
 const FAN = -0.32; // radians: fronts turn towards the camera
 
 /** typical hanging length (m) per type */
@@ -104,6 +108,7 @@ function useGarmentTextures() {
       }
       const old = new Map(current.map((c) => [c.g.id, c]));
       const next: Hung[] = [];
+      list = list.filter((g) => !g.wishlist).sort((a, b) => ORDER.indexOf(SLOT_OF[a.type]) - ORDER.indexOf(SLOT_OF[b.type]) || a.createdAt - b.createdAt);
       for (const g of list) {
         const prev = old.get(g.id);
         if (prev && prev.g.image === g.image) {
@@ -150,7 +155,7 @@ function useGarmentTextures() {
   return items;
 }
 
-function GarmentMesh({ item }: { item: Hung }) {
+function GarmentMesh({ item, dim }: { item: Hung; dim?: boolean }) {
   const geo = useMemo(() => {
     const g = bowedPlane(item.w, item.h, item.g.type === "shoes" ? 0.03 : Math.min(0.05, item.w * 0.09));
     // ImageBitmap textures are not flipped on upload, so flip V here
@@ -165,14 +170,14 @@ function GarmentMesh({ item }: { item: Hung }) {
         // most of the colour comes straight from the photo (warmed to the room), the
         // lights only add a little shape from the bow
         emissiveMap: item.tex,
-        emissive: new THREE.Color(0.62, 0.55, 0.47),
+        emissive: dim ? new THREE.Color(0.32, 0.28, 0.24) : new THREE.Color(0.62, 0.55, 0.47),
         transparent: true,
         alphaTest: 0.35,
         side: THREE.DoubleSide,
         roughness: 0.92,
         metalness: 0,
       }),
-    [item.tex],
+    [item.tex, dim],
   );
   useEffect(
     () => () => {
@@ -195,14 +200,39 @@ function GarmentMesh({ item }: { item: Hung }) {
   );
 }
 
+function Rail({ items, rail, dim }: { items: Hung[]; rail: typeof RAIL; dim?: boolean }) {
+  const len = rail.x1 - rail.x0;
+  const usable = len - 0.3;
+  const step = items.length > 1 ? Math.min(0.46, usable / (items.length - 1)) : 0;
+  const start = rail.x0 + 0.15 + (usable - step * Math.max(0, items.length - 1)) / 2;
+  return (
+    <>
+      {items.map((it, i) => {
+        const clip = ["trousers", "jeans", "shorts", "skirt"].includes(it.g.type);
+        const top = rail.bar - (clip ? 0.06 : 0.07);
+        return (
+          <group key={it.g.id} position={[start + i * step, 0, rail.z]} rotation={[0, FAN, 0]}>
+            <group position={[0, rail.bar - 0.02, 0]}>
+              <Hanger width={it.w} clip={clip} />
+            </group>
+            <group position={[0, top - it.h / 2 - (clip ? 0 : 0.01), 0.004 * (i % 2)]}>
+              <GarmentMesh item={it} dim={dim} />
+            </group>
+          </group>
+        );
+      })}
+    </>
+  );
+}
+
 export function ClosetRail() {
-  const items = useGarmentTextures();
+  const all = useGarmentTextures();
+  const dimItems = all.filter((i) => i.g.type !== "shoes" && SLOT_OF[i.g.type] !== "extra" && wearStats(i.g).neglected);
+  const items = all.filter((i) => !dimItems.includes(i));
   const hanging = items.filter((i) => i.g.type !== "shoes");
   const shoes = items.filter((i) => i.g.type === "shoes");
   const len = RAIL.x1 - RAIL.x0;
   const usable = len - 0.5;
-  const step = hanging.length > 1 ? Math.min(0.46, usable / (hanging.length - 1)) : 0;
-  const start = RAIL.x0 + 0.25 + (usable - step * Math.max(0, hanging.length - 1)) / 2;
   const shoeStep = shoes.length > 1 ? Math.min(0.42, usable / (shoes.length - 1)) : 0;
   const shoeStart = RAIL.x0 + 0.25 + (usable - shoeStep * Math.max(0, shoes.length - 1)) / 2;
 
@@ -212,20 +242,8 @@ export function ClosetRail() {
       <hemisphereLight args={[new THREE.Color(1.0, 0.9, 0.78), new THREE.Color(0.45, 0.33, 0.24), 0.9]} />
       <directionalLight position={[-3, 4, 3]} intensity={1.1} color={new THREE.Color(1.0, 0.78, 0.55)} />
 
-      {hanging.map((it, i) => {
-        const clip = ["trousers", "jeans", "shorts", "skirt"].includes(it.g.type);
-        const top = RAIL.bar - (clip ? 0.06 : 0.07);
-        return (
-          <group key={it.g.id} position={[start + i * step, 0, RAIL.z]} rotation={[0, FAN, 0]}>
-            <group position={[0, RAIL.bar - 0.02, 0]}>
-              <Hanger width={it.w} clip={clip} />
-            </group>
-            <group position={[0, top - it.h / 2 - (clip ? 0 : 0.01), 0.004 * (i % 2)]}>
-              <GarmentMesh item={it} />
-            </group>
-          </group>
-        );
-      })}
+      <Rail items={hanging} rail={RAIL} />
+      <Rail items={dimItems} rail={DIM} dim />
 
       {shoes.map((it, i) => (
         <group key={it.g.id} position={[shoeStart + i * shoeStep, it.h / 2 + 0.01, RAIL.z + 0.2]} rotation={[0, FAN * 0.6, 0]}>

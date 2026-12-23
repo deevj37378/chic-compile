@@ -4,9 +4,12 @@ import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { cameraAt, FIGURE_FACING, FIGURE_POS, SAMPLE_FIGURE, sceneAt } from "@/lib/tour";
+import { cameraAt, FIGURE_FACING, FIGURE_POS, sceneAt } from "@/lib/tour";
 import { currentP, tour } from "@/lib/progress";
-import { Figure } from "./Figure";
+import { Figure, LIGHT } from "./Figure";
+import { LookbookWall } from "./LookbookWall";
+import { registerCapture } from "./sceneBridge";
+import { getApp, subscribeApp } from "@/lib/app/state";
 import { ClosetRail } from "./ClosetRail";
 
 /* -------------------------------------------------------------------------- */
@@ -17,7 +20,14 @@ const shared = {
   uExposure: { value: 1.0 },
   uClay: { value: new THREE.Color("#d9d4cc") },
   uGroundOpen: { value: 2.0 },
+  uTint: { value: new THREE.Color(1, 1, 1) },
 };
+if (typeof window !== "undefined")
+  subscribeApp(() => {
+    const L = LIGHT[getApp().lighting];
+    shared.uExposure.value = L.exposure;
+    shared.uTint.value.copy(L.tint);
+  });
 
 const STUDIO = new THREE.Color("#ece7df");
 
@@ -41,6 +51,7 @@ const roomFrag = /* glsl */ `
   uniform float uFade;      // ground only: radial fade into the backdrop
   uniform float uGroundOpen;
   uniform vec3 uFadeColour;
+  uniform vec3 uTint;
   varying vec2 vUv;
   varying vec3 vWorld;
   void main() {
@@ -52,7 +63,7 @@ const roomFrag = /* glsl */ `
     // the white model reads as neutral card; warmth arrives with the colour
     float lum = dot(L, vec3(0.2126, 0.7152, 0.0722));
     L = mix(vec3(lum), L, uColour);
-    vec3 col = base * L * uExposure;
+    vec3 col = base * L * uExposure * mix(vec3(1.0), uTint, uColour);
     float a = 1.0;
     if (uFade > 0.5) {
       // ground: the backdrop colour, darkened only where the house casts shade
@@ -110,6 +121,7 @@ function BakedRoom({ name, hiFrom }: { name: RoomName; hiFrom: number }) {
           uFade: { value: name === "ground" ? 1 : 0 },
           uFadeColour: { value: STUDIO },
           uGroundOpen: shared.uGroundOpen,
+          uTint: shared.uTint,
         },
         transparent: false,
         depthWrite: true,
@@ -281,6 +293,24 @@ function CameraRig() {
   return null;
 }
 
+/** Lets the stylist see the view: a small JPEG of the last rendered frame. */
+function Capture() {
+  const { gl } = useThree();
+  useEffect(() => {
+    const small = document.createElement("canvas");
+    registerCapture(() => {
+      const src = gl.domElement;
+      const s = Math.min(1, 768 / Math.max(src.width, src.height));
+      small.width = Math.round(src.width * s);
+      small.height = Math.round(src.height * s);
+      small.getContext("2d")!.drawImage(src, 0, 0, small.width, small.height);
+      return small.toDataURL("image/jpeg", 0.8);
+    });
+    return () => registerCapture(null);
+  }, [gl]);
+  return null;
+}
+
 function Ready({ onReady }: { onReady: () => void }) {
   useEffect(() => {
     onReady();
@@ -310,7 +340,7 @@ export default function Scene({ onReady }: { onReady: () => void }) {
   return (
     <Canvas
       dpr={[1, 2]}
-      gl={{ antialias: true, powerPreference: "high-performance" }}
+      gl={{ antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: true }}
       camera={{ fov: 30, near: 0.05, far: 1000, position: [-11, 8.5, 15.5] }}
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.NeutralToneMapping;
@@ -327,7 +357,9 @@ export default function Scene({ onReady }: { onReady: () => void }) {
         <Ready onReady={onReady} />
       </Suspense>
       {showFigure && <ClosetRail />}
-      {showFigure && <Figure id={SAMPLE_FIGURE} position={FIGURE_POS} facing={FIGURE_FACING} />}
+      {showFigure && <Figure position={FIGURE_POS} facing={FIGURE_FACING} />}
+      {showFigure && <LookbookWall />}
+      <Capture />
     </Canvas>
   );
 }

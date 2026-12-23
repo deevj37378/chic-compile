@@ -1,4 +1,6 @@
-import { GeminiError, generateJSON, hasGeminiKey, rateLimited } from "@/lib/server/gemini";
+import { FAST_VISION, GeminiError, generateJSON, hasGeminiKey, IMAGE_SAFETY } from "@/lib/server/gemini";
+import { errorResponse, json, sameOrigin, visitor } from "@/lib/server/http";
+import { spend } from "@/lib/server/limits";
 import { FORMALITY, GARMENT_TYPES, SEASONS, normaliseType, toHex, type DetectedItem } from "@/lib/closet/types";
 
 export const maxDuration = 60;
@@ -15,7 +17,15 @@ For each item give:
 - type: one of ${GARMENT_TYPES.join(", ")}
 - colour: plain words a person would use; colourHex: the main colour as #rrggbb
 - pattern, formality (${FORMALITY.join(", ")}), season (${SEASONS.join(", ")})
-If there is no clothing, return an empty list.`;
+- fabric if you can see it (cotton, denim, wool, silk, linen, knit, leather, synthetic), else ""
+- warmth from 1 (very light, for heat) to 5 (heavy, for cold)
+- visibility: how usable a crop of this box would be as a photo of just this item:
+  "clear" = the whole item is visible and mostly on its own;
+  "partial" = part of it is hidden, folded, cut off by the photo edge or covered by another item;
+  "crowded" = it hangs or lies among other clothes so a crop would also show neighbours or a hanger in front of it.
+- issue: when visibility is not "clear", say in a few words what is wrong ("only the sleeve shows", "other shirts overlap it")
+If there is no clothing, return an empty list.
+${IMAGE_SAFETY}`;
 
 const SCHEMA = {
   type: "OBJECT",
@@ -33,15 +43,19 @@ const SCHEMA = {
           pattern: { type: "STRING" },
           formality: { type: "STRING", enum: [...FORMALITY] },
           season: { type: "STRING", enum: [...SEASONS] },
+          fabric: { type: "STRING" },
+          warmth: { type: "INTEGER" },
+          visibility: { type: "STRING", enum: ["clear", "partial", "crowded"] },
+          issue: { type: "STRING" },
         },
-        required: ["box_2d", "name", "type", "colour", "colourHex", "pattern", "formality", "season"],
+        required: ["box_2d", "name", "type", "colour", "colourHex", "pattern", "formality", "season", "visibility"],
       },
     },
   },
   required: ["items"],
 };
 
-type Raw = { box_2d?: number[]; name?: string; type?: string; colour?: string; colourHex?: string; pattern?: string; formality?: string; season?: string };
+type Raw = { box_2d?: number[]; name?: string; type?: string; colour?: string; colourHex?: string; pattern?: string; formality?: string; season?: string; fabric?: string; warmth?: number; visibility?: string; issue?: string };
 
 function clean(items: Raw[]): DetectedItem[] {
   const out: DetectedItem[] = [];
@@ -59,19 +73,27 @@ function clean(items: Raw[]): DetectedItem[] {
       pattern: String(r.pattern ?? "").slice(0, 30),
       formality: (FORMALITY as readonly string[]).includes(String(r.formality)) ? (r.formality as DetectedItem["formality"]) : "casual",
       season: (SEASONS as readonly string[]).includes(String(r.season)) ? (r.season as DetectedItem["season"]) : "all-season",
+      fabric: String(r.fabric ?? "").slice(0, 30),
+      warmth: Math.min(5, Math.max(1, Math.round(Number(r.warmth) || 3))),
+      visibility: r.visibility === "partial" || r.visibility === "crowded" ? r.visibility : "clear",
+      issue: String(r.issue ?? "").slice(0, 80),
     });
   }
   return out;
 }
 
-const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "cache-control": "no-store" } });
 
 export async function POST(request: Request) {
   if (!hasGeminiKey()) return json({ error: "Automatic tagging is not set up on this server. You can still add clothes and tag them yourself.", code: "no-key" }, 503);
   const len = Number(request.headers.get("content-length") ?? 0);
   if (len > MAX_BODY) return json({ error: "That photo is too large to send. Try a smaller one." }, 413);
-  const ip = (request.headers.get("x-forwarded-for") ?? "local").split(",")[0].trim();
-  if (rateLimited(`detect:${ip}`, 15, 60_000)) return json({ error: "Too many photos at once. Wait a minute and try again." }, 429);
+  const v = visitor(request);
+  try {
+    sameOrigin(request);
+    await spend("detect", v);
+  } catch (e) {
+    return errorResponse(e);
+  }
 
   let body: { image?: string; consent?: boolean };
   try {
@@ -86,8 +108,9 @@ export async function POST(request: Request) {
   if (!m) return json({ error: "Send a JPEG, PNG or WebP photo." }, 415);
 
   try {
-    const r = await generateJSON<{ items?: Raw[] }>([{ inline_data: { mime_type: m[1], data: m[2] } }, { text: PROMPT }], SCHEMA);
-    return json({ items: clean(r.items ?? []) });
+    const t0 = Date.now();
+    const r = await generateJSON<{ items?: Raw[] }>([{ inline_data: { mime_type: m[1], data: m[2] } }, { text: PROMPT }], SCHEMA, { thinking: "low", models: FAST_VISION, attemptMs: 20000 });
+    return json({ items: clean(r.items ?? []), ms: Date.now() - t0 }, 200, v.setCookie ? { "set-cookie": v.setCookie } : {});
   } catch (e) {
     const status = e instanceof GeminiError ? e.status : 502;
     return json({ error: e instanceof Error ? e.message : "Tagging failed", code: e instanceof GeminiError ? e.code : undefined }, status);

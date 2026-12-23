@@ -7,14 +7,25 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { STOPS } from "@/lib/tour";
 import { getStop, setProgress, subscribe, tour } from "@/lib/progress";
 import { ClosetPanel } from "./closet/ClosetPanel";
-import { listGarments, onClosetChange } from "@/lib/closet/db";
+import { PeoplePanel } from "./PeoplePanel";
+import { AtelierCard } from "./AtelierCard";
+import { LookbookPanel, ComparePanel } from "./LookbookPanel";
+import { DataPanel } from "./DataPanel";
+import { BuyPanel } from "./BuyPanel";
+import { Stylist } from "./Stylist";
+import { listGarments, onStoreChange } from "@/lib/closet/db";
+import { currentPersonId, listPeople } from "@/lib/people";
+import { preupload } from "@/lib/tryon/client";
+import { listLooks } from "@/lib/app/outfit";
+import { refreshQuota, setApp, useApp } from "@/lib/app/state";
+import type { Person } from "@/lib/model";
+import { useBlobUrl } from "./ui/useBlobUrl";
 
 const Scene = dynamic(() => import("./Scene"), { ssr: false });
 
 const LAST = STOPS.length - 1;
 const TICKS_BETWEEN = 4;
 
-/** Stop chosen by a dot or key press, so repeated key presses step from it, not from where the glide is. */
 let aim: number | null = null;
 let aimTimer: ReturnType<typeof setTimeout> | undefined;
 const clearAim = () => {
@@ -27,6 +38,17 @@ export default function Experience() {
   const [ready, setReady] = useState(false);
   const stop = useSyncExternalStore(subscribe, getStop, () => 0);
   const onReady = useCallback(() => setReady(true), []);
+  const panel = useApp((s) => s.panel);
+  const focus = useApp((s) => s.focusGarment);
+  const personId = useApp((s) => s.personId);
+  const quota = useApp((s) => s.quota);
+  const [owned, setOwned] = useState(0);
+  const [looks, setLooks] = useState(0);
+  const [person, setPerson] = useState<Person | null>(null);
+  const [dropFiles, setDropFiles] = useState<File[] | null>(null);
+  const [dropHint, setDropHint] = useState(false);
+  const [online, setOnline] = useState(true);
+  const personUrl = useBlobUrl(person?.prepared);
 
   useEffect(() => {
     gsap.registerPlugin(ScrollTrigger);
@@ -44,13 +66,7 @@ export default function Experience() {
       p: LAST,
       ease: "none",
       onUpdate: write,
-      scrollTrigger: {
-        trigger: spacer.current,
-        start: "top top",
-        end: "bottom bottom",
-        // short catch-up only: the camera follows the scrollbar and stops where it stops
-        scrub: reduced ? true : 0.3,
-      },
+      scrollTrigger: { trigger: spacer.current, start: "top top", end: "bottom bottom", scrub: reduced ? true : 0.3 },
     });
     write();
     const userScroll = () => clearAim();
@@ -66,26 +82,7 @@ export default function Experience() {
     };
   }, []);
 
-  // keyboard: arrows / page keys jump a whole room
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (t && (["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || t.closest?.("[role=dialog]"))) return;
-      if (document.documentElement.classList.contains("modal-open")) return;
-      let next = -1;
-      if (["ArrowDown", "ArrowRight", "PageDown", " "].includes(e.key)) next = Math.min(LAST, aim !== null ? aim + 1 : Math.floor(tour.p + 0.02) + 1);
-      if (["ArrowUp", "ArrowLeft", "PageUp"].includes(e.key)) next = Math.max(0, aim !== null ? aim - 1 : Math.ceil(tour.p - 0.02) - 1);
-      if (e.key === "Home") next = 0;
-      if (e.key === "End") next = LAST;
-      if (next < 0) return;
-      e.preventDefault();
-      goTo(next);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
-  const goTo = (i: number) => {
+  const goTo = useCallback((i: number) => {
     const el = spacer.current;
     if (!el) return;
     const max = el.offsetHeight - window.innerHeight;
@@ -93,29 +90,74 @@ export default function Experience() {
     clearTimeout(aimTimer);
     aimTimer = setTimeout(clearAim, 2500);
     window.scrollTo({ top: (max * i) / LAST, behavior: tour.reducedMotion ? "auto" : "smooth" });
-  };
+  }, []);
 
-  const [panel, setPanel] = useState(false);
-  const [focusId, setFocusId] = useState<string | null>(null);
-  const [owned, setOwned] = useState(0);
-  const [dropHint, setDropHint] = useState(false);
-  const closePanel = useCallback(() => setPanel(false), []);
-
+  // keyboard: arrows / page keys jump a whole room (left/right turn the figure in the Atelier)
   useEffect(() => {
-    const count = () => listGarments().then((g) => setOwned(g.length)).catch(() => {});
-    count();
-    const off = onClosetChange(count);
-    // a hanging garment was clicked in 3D
-    const onOpen = (e: Event) => {
-      setFocusId((e as CustomEvent<string | null>).detail ?? null);
-      setPanel(true);
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t && (["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(t.tagName) || t.closest?.("[role=dialog]") || t.closest?.(".stylist"))) return;
+      if (document.documentElement.classList.contains("modal-open")) return;
+      if (getStop() === 3 && (e.key === "ArrowLeft" || e.key === "ArrowRight")) return; // the figure takes these
+      let next = -1;
+      if (["ArrowDown", "PageDown", " ", "ArrowRight"].includes(e.key)) next = Math.min(LAST, aim !== null ? aim + 1 : Math.floor(tour.p + 0.02) + 1);
+      if (["ArrowUp", "PageUp", "ArrowLeft"].includes(e.key)) next = Math.max(0, aim !== null ? aim - 1 : Math.ceil(tour.p - 0.02) - 1);
+      if (e.key === "Home") next = 0;
+      if (e.key === "End") next = LAST;
+      if (next < 0) return;
+      e.preventDefault();
+      goTo(next);
     };
+    const onGoto = (e: Event) => goTo((e as CustomEvent<number>).detail);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("app:goto", onGoto);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("app:goto", onGoto);
+    };
+  }, [goTo]);
+
+  useEffect(() => setApp({ stop }), [stop]);
+
+  // load the chosen person, counts, quota; keep them fresh
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const g = await listGarments();
+        setOwned(g.filter((x) => !x.wishlist).length);
+        setLooks((await listLooks()).length);
+        const people = await listPeople();
+        let id = (await currentPersonId()) ?? null;
+        if (id && !people.some((p) => p.id === id)) id = null;
+        setApp({ personId: id });
+        const p = people.find((x) => x.id === id) ?? null;
+        setPerson(p);
+      } catch {
+        /* storage unavailable: panels say so */
+      }
+    };
+    load();
+    refreshQuota();
+    const off = onStoreChange((s) => ["garments", "looks", "people", "meta"].includes(s) && load());
+    const onOpen = (e: Event) => setApp({ panel: "closet", focusGarment: (e as CustomEvent<string | null>).detail ?? null });
     window.addEventListener("closet:open", onOpen);
+    const net = () => setOnline(navigator.onLine);
+    net();
+    window.addEventListener("online", net);
+    window.addEventListener("offline", net);
     return () => {
       off();
       window.removeEventListener("closet:open", onOpen);
+      window.removeEventListener("online", net);
+      window.removeEventListener("offline", net);
     };
   }, []);
+  useEffect(() => {
+    if (person) preupload(person);
+  }, [person]);
+  useEffect(() => {
+    if (personId !== person?.id) listPeople().then((ps) => setPerson(ps.find((p) => p.id === personId) ?? null));
+  }, [personId, person?.id]);
 
   // drop photos anywhere while the Closet is on screen
   useEffect(() => {
@@ -133,10 +175,8 @@ export default function Experience() {
       if (!hasFiles(e)) return;
       e.preventDefault();
       setDropHint(false);
-      const files = Array.from(e.dataTransfer?.files ?? []);
-      setPanel(true);
-      // let the panel mount, then hand it the files
-      setTimeout(() => window.dispatchEvent(new CustomEvent("closet:files", { detail: files })), 0);
+      setDropFiles(Array.from(e.dataTransfer?.files ?? []));
+      setApp({ panel: "closet", focusGarment: null });
     };
     window.addEventListener("dragover", over);
     window.addEventListener("dragleave", leave);
@@ -149,7 +189,16 @@ export default function Experience() {
     };
   }, [stop, panel]);
 
+  const close = useCallback(() => {
+    setApp({ panel: null, focusGarment: null });
+    setDropFiles(null);
+  }, []);
   const s = STOPS[stop];
+  const steps = [
+    { done: !!personId, label: "Add your photo", act: () => setApp({ panel: "people" }) },
+    { done: owned > 0, label: "Add your clothes", act: () => (goTo(2), setApp({ panel: "closet" })) },
+    { done: looks > 0, label: "Ask the stylist for an outfit", act: () => setApp({ stylistOpen: true }) },
+  ];
 
   return (
     <div ref={root} className="experience">
@@ -160,54 +209,83 @@ export default function Experience() {
         <span>Opening the house…</span>
       </div>
 
-      <header className="brand">
-        <span className="brand-mark" aria-hidden="true" />
-        Chic Compile
+      <header className="topbar">
+        <span className="brand">
+          <span className="brand-mark" aria-hidden="true" />
+          Chic Compile
+        </span>
+        <nav className="top-actions" aria-label="You and your data">
+          {quota && personId && (
+            <span className="pill" title="Try-ons you can still make today. Layers made before are free.">
+              {quota.remaining.tryon} try-on{quota.remaining.tryon === 1 ? "" : "s"} left
+            </span>
+          )}
+          <button className="you" onClick={() => setApp({ panel: "people" })} aria-label={person ? `Your photo: ${person.label}. Change it` : "Add your photo"}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {personUrl ? <img src={personUrl} alt="" /> : <span aria-hidden="true">+</span>}
+            <span className="you-label">{person ? (person.sample ? "Sample model" : "You") : "Your photo"}</span>
+          </button>
+          <button className="icon-btn" onClick={() => setApp({ panel: "data" })} aria-label="Settings, memory and your data">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+            </svg>
+          </button>
+        </nav>
       </header>
+      {!online && (
+        <p className="offline" role="status">
+          You are offline. Your closet and looks are still here; try-ons and the stylist need a connection.
+        </p>
+      )}
 
       <section className="hero" aria-hidden={stop !== 0}>
-        <p className="hero-kicker">An AI designer in your own home</p>
+        <p className="hero-kicker">Your wardrobe, at home in 3D</p>
         <h1>
           Nothing to wear?
           <br />
           <em>Look again.</em>
         </h1>
-        <p className="hero-sub">
-          Walk through your home. A designer restyles the clothes you already own and shows them on a 3D you.
-        </p>
+        <p className="hero-sub">Add a photo of yourself and your clothes. A stylist and a fashion designer plan outfits from what you own, and you see yourself wearing them in the room.</p>
         <p className="hero-cue">
           <span aria-hidden="true" className="cue-line" /> Scroll to enter
         </p>
       </section>
 
       {s.title && (
-        <aside className="card" key={s.id} aria-live="polite">
+        <aside className={`card card-${s.id}`} key={s.id} aria-live="polite">
           <p className="card-index">{s.index}</p>
           <h2>{s.title}</h2>
-          <p>{s.body}</p>
-          {s.note && <p className="card-note">{s.note}</p>}
+          {s.id !== "atelier" && <p>{s.body}</p>}
+          {s.id === "plan" && (
+            <ol className="onboard">
+              {steps.map((st, i) => (
+                <li key={i} className={st.done ? "is-done" : ""}>
+                  <button className="link" onClick={st.act} disabled={st.done}>
+                    <span className="onboard-n">{st.done ? "✓" : i + 1}</span> {st.label}
+                  </button>
+                </li>
+              ))}
+            </ol>
+          )}
           {s.id === "closet" && (
             <div className="card-actions">
-              <button
-                className="btn btn-primary"
-                onClick={() => {
-                  setFocusId(null);
-                  setPanel(true);
-                }}
-              >
-                Add clothes
+              <button className="btn btn-primary" onClick={() => setApp({ panel: "closet", focusGarment: null })}>
+                {owned ? `My clothes (${owned})` : "Add clothes"}
               </button>
-              {owned > 0 && (
-                <button
-                  className="btn"
-                  onClick={() => {
-                    setFocusId(null);
-                    setPanel(true);
-                  }}
-                >
-                  My clothes ({owned})
-                </button>
-              )}
+              <button className="btn" onClick={() => setApp({ panel: "buy" })}>
+                What to buy next
+              </button>
+            </div>
+          )}
+          {s.id === "atelier" && <AtelierCard />}
+          {s.id === "lookbook" && (
+            <div className="card-actions">
+              <button className="btn btn-primary" onClick={() => setApp({ panel: "looks" })}>
+                {looks ? `Saved looks (${looks})` : "Saved looks"}
+              </button>
+              <button className="btn" onClick={() => setApp({ panel: "looks" })}>
+                Week planner
+              </button>
             </div>
           )}
         </aside>
@@ -216,22 +294,11 @@ export default function Experience() {
       <nav className="dots" aria-label="Rooms">
         {STOPS.map((st, i) => (
           <span key={st.id} className="dot-group">
-            <button
-              className={`dot ${i === stop ? "is-active" : ""}`}
-              onClick={() => goTo(i)}
-              aria-label={`Go to ${st.label}`}
-              aria-current={i === stop ? "step" : undefined}
-            >
+            <button className={`dot ${i === stop ? "is-active" : ""}`} onClick={() => goTo(i)} aria-label={`Go to ${st.label}`} aria-current={i === stop ? "step" : undefined}>
               <span className="dot-label">{st.label}</span>
             </button>
             {i < LAST &&
-              Array.from({ length: TICKS_BETWEEN }, (_, k) => (
-                <span
-                  key={k}
-                  className="tick"
-                  style={{ ["--at" as string]: ((i + (k + 1) / (TICKS_BETWEEN + 1)) / LAST).toFixed(4) }}
-                />
-              ))}
+              Array.from({ length: TICKS_BETWEEN }, (_, k) => <span key={k} className="tick" style={{ ["--at" as string]: ((i + (k + 1) / (TICKS_BETWEEN + 1)) / LAST).toFixed(4) }} />)}
           </span>
         ))}
       </nav>
@@ -241,7 +308,18 @@ export default function Experience() {
           <p>Drop to add to your closet</p>
         </div>
       )}
-      <ClosetPanel open={panel} onClose={closePanel} focusId={focusId} />
+
+      <div id="figure-pointer" aria-hidden="true">
+        <span />
+      </div>
+      <Stylist />
+
+      <ClosetPanel open={panel === "closet"} onClose={close} focusId={focus === "__wishlist__" ? null : focus} files={dropFiles} wishlist={focus === "__wishlist__"} />
+      <PeoplePanel open={panel === "people"} onClose={close} />
+      <LookbookPanel open={panel === "looks"} onClose={close} />
+      <ComparePanel open={panel === "compare"} onClose={close} />
+      <DataPanel open={panel === "data"} onClose={close} />
+      <BuyPanel open={panel === "buy"} onClose={close} />
 
       <div ref={spacer} className="spacer" style={{ height: `${(LAST + 1) * 100}svh` }} />
     </div>

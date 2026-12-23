@@ -57,10 +57,25 @@ export interface DetectedItem {
   pattern: string;
   formality: (typeof FORMALITY)[number];
   season: (typeof SEASONS)[number];
+  fabric: string;
+  /** 1 (very light) .. 5 (heavy) */
+  warmth: number;
+  /** how usable the crop is: "clear" crops are ticked by default, others ask for a separate photo */
+  visibility: "clear" | "partial" | "crowded";
+  issue: string;
 }
 
+export const AVAILABILITY = ["available", "laundry", "repair", "unavailable"] as const;
+export type Availability = (typeof AVAILABILITY)[number];
+export const AVAILABILITY_LABEL: Record<Availability, string> = {
+  available: "Available",
+  laundry: "In the laundry",
+  repair: "Being repaired",
+  unavailable: "Not available",
+};
+
 /** A garment saved in the browser. */
-export interface Garment extends Omit<DetectedItem, "box"> {
+export interface Garment extends Omit<DetectedItem, "box" | "visibility" | "issue"> {
   id: string;
   /** cut-out image, transparent background (WebP or PNG) */
   image: Blob;
@@ -72,6 +87,21 @@ export interface Garment extends Omit<DetectedItem, "box"> {
   cutout: boolean;
   source: { file: string; box: DetectedItem["box"] | null };
   createdAt: number;
+  /** optional details the visitor may add */
+  brand?: string;
+  price?: number;
+  currency?: string;
+  purchaseDate?: string;
+  notes?: string;
+  status?: Availability;
+  /** ISO dates (YYYY-MM-DD) the visitor said they wore it */
+  wears?: string[];
+  /** quality of the crop when it was added */
+  visibility?: DetectedItem["visibility"];
+  /** a "try before you buy" item: not owned yet */
+  wishlist?: boolean;
+  /** SHA-256 of the image bytes, for caching try-ons */
+  hash?: string;
 }
 
 export function normaliseType(t: string): GarmentType {

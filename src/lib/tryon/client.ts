@@ -1,0 +1,379 @@
+/**
+ * Try-on in the browser: prepares images, uploads them ahead of time, builds an outfit
+ * one layer at a time (bottom, then top, then outer layer), caches every step, polls
+ * every 2 seconds, measures how long each part takes and checks each result.
+ */
+import { getMeta, one, patch, put, setMeta } from "../closet/db";
+import type { Garment } from "../closet/types";
+import type { Person, Timings, TryOnCheck, TryOnStep } from "../model";
+import { LAYER_ORDER, SLOT_OF, tryOnSlot } from "../outfits/rules";
+
+export type Engine = "clothsy" | "fashn";
+
+/* --------------------------------- helpers --------------------------------- */
+
+export async function sha256(blob: Blob | string) {
+  const data = typeof blob === "string" ? new TextEncoder().encode(blob) : new Uint8Array(await blob.arrayBuffer());
+  const d = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36)).replace(/[^A-Za-z0-9_-]/g, "");
+const sleep = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((res, rej) => {
+    const t = setTimeout(res, ms);
+    signal?.addEventListener("abort", () => (clearTimeout(t), rej(new DOMException("Cancelled", "AbortError"))), { once: true });
+  });
+
+export async function decode(blob: Blob) {
+  return createImageBitmap(blob, { imageOrientation: "from-image" });
+}
+
+export function canvasOf(w: number, h: number) {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
+export function canvasBlob(c: HTMLCanvasElement, type = "image/jpeg", q = 0.9): Promise<Blob> {
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("Could not encode the image"))), type, q));
+}
+
+/** A resized JPEG data URL (for checks: small and fast to send). */
+export async function dataUrl(blob: Blob, maxSide = 768, q = 0.85): Promise<string> {
+  const bmp = await decode(blob);
+  const s = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+  const c = canvasOf(Math.round(bmp.width * s), Math.round(bmp.height * s));
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#fff";
+  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close();
+  return c.toDataURL("image/jpeg", q);
+}
+
+/** The garment as the engine likes it: on plain white, centred with a margin, JPEG. */
+export async function garmentImage(g: Garment): Promise<Blob> {
+  const bmp = await decode(g.image);
+  const max = 1024;
+  const s = Math.min(max / Math.max(bmp.width, bmp.height), 2.5);
+  const w = Math.round(bmp.width * s),
+    h = Math.round(bmp.height * s);
+  const pad = Math.round(Math.max(w, h) * 0.08);
+  const c = canvasOf(w + pad * 2, h + pad * 2);
+  const ctx = c.getContext("2d")!;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(bmp, pad, pad, w, h);
+  bmp.close();
+  return canvasBlob(c, "image/jpeg", 0.92);
+}
+
+export async function garmentHash(g: Garment) {
+  if (g.hash) return g.hash;
+  const h = await sha256(g.image);
+  await patch<Garment>("garments", g.id, { hash: h }).catch(() => {});
+  return h;
+}
+
+/* --------------------------------- errors ---------------------------------- */
+
+export class TryOnError extends Error {
+  constructor(
+    message: string,
+    public code: string,
+    public retry = false,
+    public status = 0,
+  ) {
+    super(message);
+  }
+}
+
+async function call<T>(url: string, init: RequestInit, signal?: AbortSignal): Promise<T> {
+  let r: Response;
+  try {
+    r = await fetch(url, { ...init, signal });
+  } catch (e) {
+    if ((e as Error).name === "AbortError") throw e;
+    throw new TryOnError(navigator.onLine === false ? "You are offline. Your outfit is kept; try again when you are back online." : "Could not reach the server. Try again.", "OFFLINE", true);
+  }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok && r.status !== 202) throw new TryOnError(j.error ?? `The server answered ${r.status}.`, j.code ?? `HTTP_${r.status}`, !!j.retry || r.status >= 500, r.status);
+  return j as T;
+}
+
+/* ------------------------------ uploads (refs) ------------------------------ */
+
+interface Ref {
+  ref: string;
+  expiresAt: string;
+}
+
+/** Upload once, reuse for 24 hours (minus a margin). */
+export async function refFor(kind: "person" | "garment", hash: string, blob: () => Promise<Blob>, signal?: AbortSignal, force = false): Promise<Ref> {
+  const key = `ref:${hash}`;
+  const cached = force ? undefined : await getMeta<Ref>(key);
+  if (cached && Date.parse(cached.expiresAt) - Date.now() > 20 * 60_000) return cached;
+  const body = await blob();
+  const r = await call<Ref>(`/api/tryon/upload?kind=${kind}`, { method: "POST", body, headers: { "content-type": body.type || "image/jpeg", ...(kind === "person" ? { "x-consent": "adult-own-photo" } : {}) } }, signal);
+  await setMeta(key, { ref: r.ref, expiresAt: r.expiresAt });
+  return r;
+}
+
+/** Start uploading the person photo the moment it is chosen, so the first try-on starts sooner. */
+export function preupload(p: Person) {
+  return refFor("person", p.hash, async () => p.prepared).catch(() => null);
+}
+
+/* --------------------------------- one step -------------------------------- */
+
+interface StartReply {
+  job: string;
+  status: "pending" | "success" | "failed";
+  image?: string;
+  contentType?: string;
+  code?: string;
+  error?: string;
+}
+interface PollReply {
+  status: "pending" | "success" | "failed" | "error";
+  image?: string;
+  contentType?: string;
+  nextRef?: string;
+  nextRefExpiresAt?: string;
+  code?: string;
+  error?: string;
+}
+
+function b64Blob(b64: string, type: string) {
+  const bin = atob(b64);
+  const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return new Blob([u], { type });
+}
+
+async function size(blob: Blob) {
+  const b = await decode(blob);
+  const r = { width: b.width, height: b.height };
+  b.close();
+  return r;
+}
+
+export interface StepInput {
+  engine: Engine;
+  person: Person;
+  garment: Garment;
+  /** base image for this layer: the person photo, or the previous step */
+  base: { kind: "person" } | { kind: "step"; step: TryOnStep };
+  signal?: AbortSignal;
+  /** a different idempotency key forces a fresh result (used for the one automatic retry) */
+  attempt?: number;
+}
+
+export async function stepKey(engine: Engine, base: string, gHash: string, attempt = 0) {
+  return sha256(`${engine}|${base}|${gHash}|v1${attempt ? `|retry${attempt}` : ""}`);
+}
+
+/** Run one layer, or return it from the cache. */
+export async function runStep(inp: StepInput): Promise<{ step: TryOnStep; cached: boolean }> {
+  const { engine, person, garment, signal } = inp;
+  const gHash = await garmentHash(garment);
+  const base = inp.base.kind === "person" ? person.hash : inp.base.step.key;
+  const key = await stepKey(engine, base, gHash, inp.attempt);
+  const hit = await one<TryOnStep>("tryons", key);
+  if (hit) return { step: hit, cached: true };
+
+  const slot = tryOnSlot(garment.type) ?? "top";
+  const title = `${garment.name} (${slot === "one-piece" ? "one-piece" : slot === "bottom" ? "bottoms" : slot === "outer" ? "outer layer, worn over the top" : "top"})`;
+  const t0 = performance.now();
+  let reply: StartReply;
+  let uploadMs = 0;
+  const idem = (await sha256(`${key}|${uid()}`)).slice(0, 40);
+
+  if (engine === "clothsy") {
+    const tu = performance.now();
+    const startWith = async (force: boolean) => {
+      const personRef =
+        inp.base.kind === "person"
+          ? await refFor("person", person.hash, async () => person.prepared, signal, force)
+          : inp.base.step.nextRef && !force && Date.parse(inp.base.step.nextRefExpiresAt ?? "") - Date.now() > 20 * 60_000
+            ? { ref: inp.base.step.nextRef }
+            : await refFor("person", inp.base.step.key, async () => inp.base.kind === "step" ? inp.base.step.image : person.prepared, signal, force);
+      const gRef = await refFor("garment", gHash, () => garmentImage(garment), signal, force);
+      uploadMs = Math.round(performance.now() - tu);
+      return call<StartReply>("/api/tryon/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ engine, person: { ref: personRef.ref }, garment: { ref: gRef.ref }, title, slot, key: idem, consent: true }) }, signal);
+    };
+    try {
+      reply = await startWith(false);
+    } catch (e) {
+      // an uploaded id expired early: upload again once
+      if (e instanceof TryOnError && (e.code === "INVALID_IMAGE_ID" || e.status === 410)) reply = await startWith(true);
+      else throw e;
+    }
+  } else {
+    const baseBlob = inp.base.kind === "person" ? person.prepared : inp.base.step.image;
+    reply = await call<StartReply>(
+      "/api/tryon/start",
+      { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ engine, person: { image: await dataUrl(baseBlob, 1600, 0.92) }, garment: { image: await dataUrl(await garmentImage(garment), 1024, 0.92) }, title, slot, key: idem, consent: true }) },
+      signal,
+    );
+  }
+
+  let image: Blob | null = null;
+  let contentType = "image/jpeg";
+  let nextRef: string | undefined;
+  let nextRefExpiresAt: string | undefined;
+  if (reply.status === "failed") throw new TryOnError(reply.error ?? "The try-on did not work.", reply.code ?? "TRYON_FAILED");
+  if (reply.status === "success" && reply.image) {
+    contentType = reply.contentType ?? contentType;
+    image = b64Blob(reply.image, contentType);
+  } else {
+    const deadline = Date.now() + 180_000;
+    let transient = 0;
+    while (!image) {
+      await sleep(2000, signal);
+      if (Date.now() > deadline) throw new TryOnError("The try-on is taking much longer than usual. It may still finish; try again in a minute (you will not be charged twice).", "TRYON_TIMEOUT", true);
+      let p: PollReply;
+      try {
+        p = await call<PollReply>(`/api/tryon/status?job=${encodeURIComponent(reply.job)}`, { cache: "no-store" }, signal);
+      } catch (e) {
+        if (e instanceof TryOnError && e.retry && ++transient < 5) continue;
+        throw e;
+      }
+      if (p.status === "pending") continue;
+      if (p.status !== "success" || !p.image) throw new TryOnError(p.error ?? "The try-on did not work.", p.code ?? "TRYON_FAILED", p.status === "error");
+      contentType = p.contentType ?? contentType;
+      image = b64Blob(p.image, contentType);
+      nextRef = p.nextRef;
+      nextRefExpiresAt = p.nextRefExpiresAt;
+    }
+  }
+  const engineMs = Math.round(performance.now() - t0);
+  const step: TryOnStep = {
+    key,
+    engine,
+    base,
+    personId: person.id,
+    garmentId: garment.id,
+    garmentHash: gHash,
+    image,
+    contentType,
+    ...(await size(image)),
+    timings: { engineMs, uploadMs },
+    nextRef,
+    nextRefExpiresAt,
+    createdAt: Date.now(),
+  };
+  await put("tryons", step);
+  return { step, cached: false };
+}
+
+/* --------------------------------- checks ---------------------------------- */
+
+export async function checkStep(step: TryOnStep, person: Person, garment: Garment, earlier: Garment[], signal?: AbortSignal): Promise<TryOnCheck> {
+  if (step.check) return step.check;
+  const t0 = performance.now();
+  const body = {
+    person: await dataUrl(person.prepared, 768),
+    garment: await dataUrl(await garmentImage(garment), 640),
+    result: await dataUrl(step.image, 1024),
+    garmentName: `${garment.colour} ${garment.name}`.trim(),
+    previous: earlier.map((g) => `${g.colour} ${g.name}`.trim()),
+  };
+  const r = await call<Omit<TryOnCheck, "model" | "ms"> & { ms: number }>("/api/check/tryon", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }, signal);
+  const check: TryOnCheck = { ...r, model: "gemini", ms: Math.round(performance.now() - t0) };
+  await patch<TryOnStep>("tryons", step.key, { check });
+  return check;
+}
+
+/* --------------------------------- outfits --------------------------------- */
+
+/** Wearable layers in try-on order; shoes, bags and jewellery are returned separately. */
+export function layerOrder(garments: Garment[]) {
+  const wear = garments.filter((g) => tryOnSlot(g.type));
+  const extras = garments.filter((g) => !tryOnSlot(g.type));
+  wear.sort((a, b) => LAYER_ORDER.indexOf(SLOT_OF[a.type]) - LAYER_ORDER.indexOf(SLOT_OF[b.type]));
+  return { wear, extras };
+}
+
+export type OutfitEvent =
+  | { type: "step-start"; index: number; garment: Garment; total: number }
+  | { type: "step-image"; index: number; step: TryOnStep; cached: boolean; elapsedMs: number }
+  | { type: "step-check"; index: number; step: TryOnStep; check: TryOnCheck }
+  | { type: "retry"; index: number; reason: string }
+  | { type: "check-error"; index: number; message: string };
+
+export interface OutfitResult {
+  steps: TryOnStep[];
+  timings: Timings;
+  checks: (TryOnCheck | null)[];
+  /** a step still failed its check after the retry: the visitor decides */
+  failedCheck: { index: number; issues: string[] } | null;
+}
+
+/**
+ * Put an outfit on a person, always starting from their original photo, reusing any
+ * layer already made (changing only the jacket does not redo the trousers).
+ * Shows each layer as soon as it exists; checks run alongside and retry once.
+ */
+export async function runOutfit(opts: {
+  engine: Engine;
+  person: Person;
+  garments: Garment[];
+  onEvent: (e: OutfitEvent) => void;
+  signal?: AbortSignal;
+  /** allowed to spend one extra try-on to retry a failed check */
+  allowRetry: () => boolean;
+}): Promise<OutfitResult> {
+  const { engine, person, onEvent, signal } = opts;
+  const { wear } = layerOrder(opts.garments);
+  if (!wear.length) throw new TryOnError("Pick at least one garment to wear (shoes and bags are shown beside you).", "NO_GARMENTS");
+  const t0 = performance.now();
+  let firstImageMs: number | undefined;
+  const steps: TryOnStep[] = [];
+  const checks: Promise<TryOnCheck | null>[] = [];
+  const attempts = new Map<number, number>();
+
+  const build = async (from: number) => {
+    for (let i = from; i < wear.length; i++) {
+      onEvent({ type: "step-start", index: i, garment: wear[i], total: wear.length });
+      const base: StepInput["base"] = i === 0 ? { kind: "person" } : { kind: "step", step: steps[i - 1] };
+      const { step, cached } = await runStep({ engine, person, garment: wear[i], base, signal, attempt: attempts.get(i) ?? 0 });
+      steps[i] = step;
+      steps.length = i + 1;
+      const elapsedMs = Math.round(performance.now() - t0);
+      firstImageMs ??= elapsedMs;
+      onEvent({ type: "step-image", index: i, step, cached, elapsedMs });
+      const earlier = wear.slice(0, i);
+      checks[i] = checkStep(step, person, wear[i], earlier, signal)
+        .then((check) => {
+          onEvent({ type: "step-check", index: i, step, check });
+          return check;
+        })
+        .catch((e) => {
+          if ((e as Error).name === "AbortError") throw e;
+          onEvent({ type: "check-error", index: i, message: e instanceof Error ? e.message : "The automatic check could not run." });
+          return null;
+        });
+    }
+  };
+
+  await build(0);
+  let results = await Promise.all(checks.slice(0, wear.length));
+  let failedCheck: OutfitResult["failedCheck"] = null;
+  const bad = results.findIndex((c) => c && !c.pass);
+  if (bad >= 0) {
+    if (opts.allowRetry()) {
+      onEvent({ type: "retry", index: bad, reason: results[bad]!.issues[0] ?? "The result did not match closely enough." });
+      attempts.set(bad, 1);
+      checks.length = bad;
+      await build(bad);
+      results = await Promise.all(checks.slice(0, wear.length));
+      const still = results.findIndex((c) => c && !c.pass);
+      if (still >= 0) failedCheck = { index: still, issues: results[still]!.issues };
+    } else failedCheck = { index: bad, issues: results[bad]!.issues };
+  }
+  return { steps, checks: results, failedCheck, timings: { firstImageMs, totalMs: Math.round(performance.now() - t0) } };
+}

@@ -3,311 +3,278 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
-import type { FigureManifest } from "@/lib/figure/pipeline";
+import { one } from "@/lib/closet/db";
+import type { Lighting, Person } from "@/lib/model";
+import { figureCut, getTurnSet, shadowCanvas, type FigureCut, type TurnSet } from "@/lib/figure/client";
+import { getApp, setApp, subscribeApp, useApp } from "@/lib/app/state";
 
 /**
- * A person on a plinth, built by src/lib/figure/pipeline.ts.
- *
- * Front views show the photo cutout itself (sharp face, real skin), given a little
- * depth so it is not a flat card. Within `maxTurnDeg` of the front the figure turns
- * part of the way towards the viewer, so the photo is never seen far off-axis; beyond
- * it she turns with the viewer. Figures whose 3D splat passed a visual check
- * (`maxTurnDeg` > `photoTurnDeg`) cross-fade to the splat for wider turns.
+ * The visitor, life-size on the Atelier plinth: their own photo, or the latest try-on.
+ * The front always shows the full-quality image itself (background removed on the device).
+ * When a set of views around the person exists, turning cross-fades between real views;
+ * without one the figure only shows its front, and says so.
  */
 
-const DEG = Math.PI / 180;
-/** share of the viewer's angle the figure turns towards them */
-const FOLLOW = 0.45;
-
-export interface FigureLook {
-  /** multiplies the figure's colour so it sits in the room's light */
-  tint: THREE.ColorRepresentation;
-  /** 0..1: how much brighter the side facing the key light is */
-  keySide: number;
-  /** key light direction in world space (horizontal is enough) */
-  keyDir: [number, number, number];
-}
-
-export const ATELIER_LOOK: FigureLook = {
-  tint: new THREE.Color(1.0, 0.9, 0.78),
-  keySide: 0.16,
-  keyDir: [-0.85, 0, 0.55],
+export const LIGHT: Record<Lighting, { tint: THREE.Color; exposure: number; key: number }> = {
+  daylight: { tint: new THREE.Color(1.0, 0.97, 0.93), exposure: 1.0, key: 0.12 },
+  evening: { tint: new THREE.Color(1.0, 0.84, 0.66), exposure: 0.9, key: 0.18 },
+  office: { tint: new THREE.Color(0.95, 0.98, 1.03), exposure: 1.08, key: 0.06 },
 };
 
-const photoVert = /* glsl */ `
-  uniform sampler2D depthMap;
-  uniform float uDepth;
+const HEIGHT_M = 1.68;
+
+const vert = /* glsl */ `
   varying vec2 vUv;
-  varying vec3 vNormalW;
-  varying float vY;
   void main() {
     vUv = uv;
-    float d = texture2D(depthMap, uv).r;
-    vec3 p = position + vec3(0.0, 0.0, d * uDepth);
-    // normal from the depth gradient, for gentle side shading
-    vec2 px = vec2(1.0 / 64.0, 1.0 / 192.0);
-    float dx = texture2D(depthMap, uv + vec2(px.x, 0.0)).r - texture2D(depthMap, uv - vec2(px.x, 0.0)).r;
-    vec3 n = normalize(vec3(-dx * 3.0, 0.0, 1.0));
-    vNormalW = normalize(mat3(modelMatrix) * n);
-    vec4 w = modelMatrix * vec4(p, 1.0);
-    vY = position.y;
-    gl_Position = projectionMatrix * viewMatrix * w;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
-
-const photoFrag = /* glsl */ `
-  uniform sampler2D map;
+const frag = /* glsl */ `
+  uniform sampler2D mapA;
+  uniform sampler2D mapB;
+  uniform float uMix;
   uniform vec3 uTint;
-  uniform vec3 uKeyDir;
-  uniform float uKeySide;
+  uniform float uKey;
   uniform float uOpacity;
-  uniform float uFootY;
+  uniform float uFramed;
   varying vec2 vUv;
-  varying vec3 vNormalW;
-  varying float vY;
   void main() {
-    vec4 c = texture2D(map, vUv);
-    if (c.a < 0.01) discard;
-    float key = dot(normalize(vNormalW.xz), normalize(uKeyDir.xz));
-    float shade = 1.0 + uKeySide * key;
-    // a touch of occlusion where the shoes meet the plinth
-    shade *= mix(0.82, 1.0, smoothstep(uFootY, uFootY + 0.07, vY));
-    vec3 col = c.rgb * uTint * shade;
+    vec4 a = texture2D(mapA, vUv);
+    vec4 b = texture2D(mapB, vUv);
+    vec4 c = mix(a, b, uMix);
+    if (uFramed > 0.5) {
+      // no clean cut-out: show the photo itself with soft edges, like a print in the room
+      float e = smoothstep(0.0, 0.04, vUv.x) * smoothstep(0.0, 0.04, 1.0 - vUv.x) * smoothstep(0.0, 0.03, vUv.y) * smoothstep(0.0, 0.03, 1.0 - vUv.y);
+      c.a = e;
+    }
+    if (c.a < 0.02) discard;
+    // light from the window side and a touch of occlusion at the feet
+    float side = 1.0 + uKey * (0.5 - vUv.x);
+    float foot = mix(0.86, 1.0, smoothstep(0.0, 0.05, vUv.y));
+    vec3 col = c.rgb * uTint * side * foot;
     gl_FragColor = vec4(col, c.a * uOpacity);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
 `;
 
-/**
- * Depth from the silhouette: distance to the edge, rounded like a cylinder.
- * Cheap, deterministic and works on any cutout, with no extra model.
- */
-function depthFromAlpha(img: HTMLImageElement, w = 64, h = 192) {
-  const cv = document.createElement("canvas");
-  cv.width = w;
-  cv.height = h;
-  const ctx = cv.getContext("2d", { willReadFrequently: true })!;
-  ctx.drawImage(img, 0, 0, w, h);
-  const a = ctx.getImageData(0, 0, w, h).data;
-  const INF = 1e6;
-  const d = new Float32Array(w * h);
-  for (let i = 0; i < w * h; i++) d[i] = a[i * 4 + 3] > 100 ? INF : 0;
-  // two-pass chamfer distance (horizontal distance matters most for a body)
-  for (let y = 0; y < h; y++) {
-    for (let x = 1; x < w; x++) d[y * w + x] = Math.min(d[y * w + x], d[y * w + x - 1] + 1);
-    for (let x = w - 2; x >= 0; x--) d[y * w + x] = Math.min(d[y * w + x], d[y * w + x + 1] + 1);
-  }
-  const out = new Uint8Array(w * h * 4);
-  for (let y = 0; y < h; y++) {
-    // radius of this row's widest part, so thin limbs and the torso both round off
-    let rmax = 0;
-    for (let x = 0; x < w; x++) rmax = Math.max(rmax, Math.min(d[y * w + x], 40));
-    for (let x = 0; x < w; x++) {
-      const t = rmax > 0 ? Math.min(d[y * w + x], 40) / Math.max(rmax, 3) : 0;
-      const z = Math.sqrt(Math.max(0, 1 - (1 - t) * (1 - t))) * Math.min(1, rmax / 12);
-      const v = Math.round(z * 255);
-      const i = (y * w + x) * 4;
-      out[i] = out[i + 1] = out[i + 2] = v;
-      out[i + 3] = 255;
-    }
-  }
-  const tex = new THREE.DataTexture(out, w, h, THREE.RGBAFormat);
-  tex.flipY = true;
-  tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearFilter;
-  tex.needsUpdate = true;
-  return tex;
+interface Loaded {
+  key: string;
+  cut: FigureCut;
+  tex: THREE.Texture;
 }
 
-function contactShadowTexture() {
-  const c = document.createElement("canvas");
-  c.width = c.height = 128;
-  const g = c.getContext("2d")!;
-  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  grad.addColorStop(0, "rgba(0,0,0,1)");
-  grad.addColorStop(0.35, "rgba(0,0,0,0.55)");
-  grad.addColorStop(0.7, "rgba(0,0,0,0.15)");
-  grad.addColorStop(1, "rgba(0,0,0,0)");
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 128, 128);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.NoColorSpace;
+async function texOf(blob: Blob) {
+  const bmp = await createImageBitmap(blob, { imageOrientation: "flipY", premultiplyAlpha: "none" });
+  const t = new THREE.Texture(bmp as unknown as HTMLImageElement);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.anisotropy = 8;
+  t.flipY = false;
+  t.needsUpdate = true;
   return t;
 }
 
-export function Figure({
-  id,
-  position,
-  facing,
-  look = ATELIER_LOOK,
-}: {
-  id: string;
-  position: THREE.Vector3;
-  /** world yaw the figure's front points along (radians, 0 = +z) */
-  facing: number;
-  look?: FigureLook;
-}) {
-  const base = `/figures/${id}`;
-  const { gl, scene, camera } = useThree();
-  const [manifest, setManifest] = useState<FigureManifest | null>(null);
-  const holder = useRef<THREE.Group>(null);
-  const splatRef = useRef<SplatMesh | null>(null);
-  const fade = useRef(0);
+/** Height of each part above the feet, as a share of the figure's height. */
+export const PARTS: Record<string, [number, number]> = {
+  face: [0.93, 0],
+  collar: [0.82, 0],
+  shoulder: [0.8, 0.12],
+  sleeve: [0.6, 0.17],
+  waist: [0.58, 0],
+  hem: [0.45, 0],
+  "trouser hem": [0.06, 0.05],
+  shoes: [0.02, 0.06],
+};
 
+export function Figure({ position }: { position: THREE.Vector3; facing?: number }) {
+  const personId = useApp((s) => s.personId);
+  const lastStep = useApp((s) => s.outfit.steps.at(-1));
+  const lighting = useApp((s) => s.lighting);
+  const { camera, gl } = useThree();
+  const [front, setFront] = useState<Loaded | null>(null);
+  const [turn, setTurn] = useState<{ set: TurnSet; texs: THREE.Texture[] } | null>(null);
+  const group = useRef<THREE.Group>(null);
+  const opacity = useRef(0);
+
+  // the image to show: the newest try-on layer, else the person's own photo
   useEffect(() => {
     let live = true;
-    fetch(`${base}/figure.json`)
-      .then((r) => r.json())
-      .then((m: FigureManifest) => live && setManifest(m))
-      .catch(() => {});
+    (async () => {
+      let key: string | null = null;
+      let blob: Blob | null = null;
+      if (lastStep) {
+        key = lastStep.key;
+        blob = lastStep.image;
+      } else if (personId) {
+        const p = await one<Person>("people", personId);
+        if (p) {
+          key = p.hash;
+          blob = p.prepared;
+        }
+      }
+      if (!key || !blob) {
+        if (live) setFront(null);
+        return;
+      }
+      const cut = await figureCut(key, blob);
+      const tex = await texOf(cut.blob);
+      if (!live) return tex.dispose();
+      setFront((old) => {
+        old?.tex.dispose();
+        return { key: key!, cut, tex };
+      });
+      const ts = await getTurnSet(key);
+      if (ts && live) {
+        const texs = await Promise.all(ts.frames.map(async (f) => texOf((await figureCut(`${key}:${f.deg}`, f.image)).blob)));
+        setTurn({ set: ts, texs });
+        setApp({ turnMax: ts.maxDeg });
+      } else if (live) {
+        setTurn(null);
+        setApp({ turnMax: 0, turn: 0 });
+      }
+    })().catch(() => live && setFront(null));
     return () => {
       live = false;
     };
-  }, [base]);
+  }, [personId, lastStep]);
 
-  const photo = useMemo(() => {
-    if (!manifest) return null;
-    const p = manifest.photo;
-    const span = p.bottom - p.top;
-    const H = manifest.heightM / span;
-    const W = (H * p.width) / p.height;
-    const geo = new THREE.PlaneGeometry(W, H, 64, 192);
-    // feet on y = 0, feet centred on x = 0
-    geo.translate((0.5 - (p.centerX ?? p.footX)) * W, p.bottom * H - H / 2, 0);
-    const mat = new THREE.ShaderMaterial({
-      vertexShader: photoVert,
-      fragmentShader: photoFrag,
-      transparent: true,
-      depthWrite: true,
-      uniforms: {
-        map: { value: null },
-        depthMap: { value: null },
-        uDepth: { value: 0.085 },
-        uTint: { value: new THREE.Color(look.tint) },
-        uKeyDir: { value: new THREE.Vector3(...look.keyDir) },
-        uKeySide: { value: look.keySide },
-        uOpacity: { value: 0 },
-        uFootY: { value: 0 },
-      },
-    });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.renderOrder = 2;
-    return mesh;
-  }, [manifest, look]);
-
-  // photo texture + depth
-  useEffect(() => {
-    if (!photo || !manifest) return;
-    const mat = photo.material as THREE.ShaderMaterial;
-    const img = new Image();
-    img.decoding = "async";
-    img.src = `${base}/${manifest.photo.file}`;
-    let live = true;
-    img.onload = () => {
-      if (!live) return;
-      const tex = new THREE.Texture(img);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = gl.capabilities.getMaxAnisotropy();
-      tex.generateMipmaps = true;
-      tex.minFilter = THREE.LinearMipmapLinearFilter;
-      tex.needsUpdate = true;
-      mat.uniforms.map.value = tex;
-      mat.uniforms.depthMap.value = depthFromAlpha(img);
-      mat.uniforms.uOpacity.value = 1;
-    };
-    return () => {
-      live = false;
-      (mat.uniforms.map.value as THREE.Texture | null)?.dispose();
-      (mat.uniforms.depthMap.value as THREE.Texture | null)?.dispose();
-      photo.geometry.dispose();
-      mat.dispose();
-    };
-  }, [photo, manifest, base, gl]);
-
-  const useSplat = !!manifest?.splat && manifest.maxTurnDeg > manifest.photoTurnDeg + 2;
-
-  // 3D splat for wide turns, only when it passed a visual check
-  useEffect(() => {
-    if (!useSplat || !manifest?.splat || !holder.current) return;
-    const spark = new SparkRenderer({ renderer: gl });
-    scene.add(spark);
-    const splat = new SplatMesh({ url: `${base}/${manifest.splat.file}` });
-    // TripoSplat's front looks along +x once upright; turn it to face +z like the photo
-    splat.rotation.y = Math.PI / 2;
-    // match the photo's overall colour, then the room's light
-    const pm = manifest.photo.meanRGB, sm = manifest.splat.meanRGB;
-    const tint = new THREE.Color(look.tint);
-    splat.recolor = new THREE.Color(
-      Math.min(2, (pm[0] / sm[0]) * tint.r),
-      Math.min(2, (pm[1] / sm[1]) * tint.g),
-      Math.min(2, (pm[2] / sm[2]) * tint.b),
-    );
-    splat.opacity = 0;
-    holder.current.add(splat);
-    splatRef.current = splat;
-    return () => {
-      splat.removeFromParent();
-      scene.remove(spark);
-      splat.dispose();
-      splatRef.current = null;
-    };
-  }, [useSplat, manifest, base, gl, scene, look]);
+  const mat = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        vertexShader: vert,
+        fragmentShader: frag,
+        transparent: true,
+        depthWrite: true,
+        uniforms: { mapA: { value: null }, mapB: { value: null }, uMix: { value: 0 }, uTint: { value: new THREE.Color() }, uKey: { value: 0.1 }, uOpacity: { value: 0 }, uFramed: { value: 0 } },
+      }),
+    [],
+  );
+  const size = front ? { h: HEIGHT_M, w: (HEIGHT_M * front.cut.width) / front.cut.height } : { h: HEIGHT_M, w: 0.6 };
+  const geo = useMemo(() => {
+    const g = new THREE.PlaneGeometry(size.w, size.h);
+    g.translate(0, size.h / 2, 0);
+    return g;
+  }, [size.w, size.h]);
 
   const shadow = useMemo(() => {
-    const tex = contactShadowTexture();
-    const mat = new THREE.MeshBasicMaterial({ map: tex, color: 0x2a1a10, transparent: true, opacity: 0.5, depthWrite: false, toneMapped: false });
-    const group = new THREE.Group();
-    // soft wide pool plus a tighter, darker core under the shoes
-    const pool = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.62), mat);
-    const core = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.26), mat.clone());
-    (core.material as THREE.MeshBasicMaterial).opacity = 0.55;
-    for (const m of [pool, core]) {
-      m.rotation.x = -Math.PI / 2;
-      m.renderOrder = 1;
-      group.add(m);
+    const c = shadowCanvas(front?.cut.feet ?? [[0.35, 0.65]]);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.NoColorSpace;
+    return new THREE.MeshBasicMaterial({ map: t, color: 0x24170e, transparent: true, opacity: 0.62, depthWrite: false, toneMapped: false });
+  }, [front]);
+
+  useEffect(() => {
+    mat.uniforms.uFramed.value = front?.cut.framed ? 1 : 0;
+    if (front) {
+      mat.uniforms.mapA.value = front.tex;
+      mat.uniforms.mapB.value = front.tex;
     }
-    // the pool leans away from the key light
-    const k = new THREE.Vector3(...look.keyDir).setY(0).normalize();
-    pool.position.set(-k.x * 0.12, 0.003, -k.z * 0.12);
-    core.position.y = 0.004;
-    return group;
-  }, [look]);
+  }, [front, mat]);
+
+  // drag or swipe on the canvas, and the left/right keys, turn the figure in the Atelier
+  useEffect(() => {
+    const el = gl.domElement.parentElement?.parentElement ?? gl.domElement;
+    let x0: number | null = null;
+    let t0 = 0;
+    const down = (e: PointerEvent) => {
+      if (getApp().stop !== 3 || !getApp().turnMax) return;
+      x0 = e.clientX;
+      t0 = getApp().turn;
+    };
+    const move = (e: PointerEvent) => {
+      if (x0 === null) return;
+      const max = getApp().turnMax;
+      setApp({ turn: Math.max(-max, Math.min(max, t0 + (e.clientX - x0) * 0.5)) });
+    };
+    const up = () => (x0 = null);
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (getApp().stop !== 3 || ["INPUT", "TEXTAREA", "SELECT"].includes(t?.tagName) || document.documentElement.classList.contains("modal-open")) return;
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      const max = getApp().turnMax;
+      setApp({ turn: Math.max(-max, Math.min(max, getApp().turn + (e.key === "ArrowLeft" ? -15 : 15))) });
+    };
+    window.addEventListener("pointerdown", down);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("keydown", key);
+    void el;
+    return () => {
+      window.removeEventListener("pointerdown", down);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("keydown", key);
+    };
+  }, [gl]);
 
   const tmp = useMemo(() => new THREE.Vector3(), []);
+  const pointerEl = useRef<HTMLElement | null>(null);
   useFrame((_, dt) => {
-    const h = holder.current;
-    if (!h || !manifest) return;
-    // signed angle between the figure's front and the direction to the camera
+    const g = group.current;
+    if (!g) return;
+    // always face the viewer (the image is a photograph; turning changes the view, not the card)
     tmp.copy(camera.position).sub(position);
-    const toCam = Math.atan2(tmp.x, tmp.z);
-    const rel = Math.atan2(Math.sin(toCam - facing), Math.cos(toCam - facing));
-    const limit = manifest.maxTurnDeg * DEG;
-    // the angle the viewer actually sees the figure from: she turns part of the way
-    // towards them, and past the limit turns with them
-    const seen = Math.sign(rel) * Math.min(Math.abs(rel), limit) * (1 - FOLLOW);
-    h.rotation.y = facing + rel - seen;
-    // cross-fade to the splat only for figures that allow wide turns
-    const photoEdge = manifest.photoTurnDeg * (1 - FOLLOW) * DEG;
-    const want = splatRef.current ? THREE.MathUtils.smoothstep(Math.abs(seen), photoEdge * 0.7, photoEdge) : 0;
-    fade.current += (want - fade.current) * Math.min(1, dt * 10);
-    const f = fade.current;
-    if (photo) {
-      const m = photo.material as THREE.ShaderMaterial;
-      if (m.uniforms.map.value) m.uniforms.uOpacity.value = 1 - f;
-      photo.visible = f < 0.995;
-    }
-    if (splatRef.current) {
-      splatRef.current.opacity = f;
-      splatRef.current.visible = f > 0.005;
+    g.rotation.y = Math.atan2(tmp.x, tmp.z);
+    const L = LIGHT[lighting];
+    (mat.uniforms.uTint.value as THREE.Color).lerp(L.tint, Math.min(1, dt * 4));
+    mat.uniforms.uKey.value = L.key;
+    // turning: blend the two real views either side of the angle
+    const s = getApp();
+    if (turn && front) {
+      const frames = turn.set.frames;
+      const a = s.turn;
+      let i = 0;
+      while (i < frames.length - 2 && frames[i + 1].deg < a) i++;
+      const f0 = frames[i], f1 = frames[Math.min(i + 1, frames.length - 1)];
+      const m = f1.deg === f0.deg ? 0 : THREE.MathUtils.clamp((a - f0.deg) / (f1.deg - f0.deg), 0, 1);
+      mat.uniforms.mapA.value = turn.texs[i];
+      mat.uniforms.mapB.value = turn.texs[Math.min(i + 1, frames.length - 1)];
+      mat.uniforms.uMix.value = THREE.MathUtils.smoothstep(m, 0.15, 0.85);
+    } else mat.uniforms.uMix.value = 0;
+    opacity.current += ((front ? 1 : 0) - opacity.current) * Math.min(1, dt * 5);
+    mat.uniforms.uOpacity.value = opacity.current;
+    // a pointer on the part being discussed
+    const p = s.pointer;
+    pointerEl.current ??= document.getElementById("figure-pointer");
+    const el = pointerEl.current;
+    if (el) {
+      if (p && Date.now() - p.at < 12000 && front && s.stop === 3) {
+        const [hy, hx] = PARTS[p.part] ?? [0.5, 0];
+        tmp.set(hx * size.w, hy * size.h, 0.05).applyMatrix4(g.matrixWorld).project(camera);
+        el.style.transform = `translate(${((tmp.x + 1) / 2) * window.innerWidth}px, ${((1 - tmp.y) / 2) * window.innerHeight}px)`;
+        el.dataset.on = "1";
+        el.querySelector("span")!.textContent = p.label;
+      } else el.dataset.on = "";
     }
   });
 
+  useEffect(() => () => geo.dispose(), [geo]);
+
   return (
     <group position={position}>
-      <primitive object={shadow} />
-      <group ref={holder}>{photo && <primitive object={photo} />}</group>
+      <group ref={group}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0.02]} material={shadow} renderOrder={1}>
+          <planeGeometry args={[size.w * 2, size.w * 0.75]} />
+        </mesh>
+        {front && <mesh geometry={geo} material={mat} renderOrder={2} />}
+      </group>
     </group>
+  );
+}
+
+/** Keep the room light in step with the chosen lighting mode. */
+export function useLightingUniforms(u: { uExposure: { value: number }; uTint?: { value: THREE.Color } }) {
+  useEffect(
+    () =>
+      subscribeApp(() => {
+        const L = LIGHT[getApp().lighting];
+        u.uExposure.value = L.exposure;
+        u.uTint?.value.copy(L.tint);
+      }),
+    [u],
   );
 }

@@ -214,7 +214,7 @@ export function plainBackground(crop: HTMLCanvasElement): Mask | null {
  * Cut one garment out of its crop. Returns null when the model finds no clear subject,
  * so the caller can keep the plain crop instead.
  */
-export async function cutOut(crop: HTMLCanvasElement, onProgress?: (p: ModelProgress) => void) {
+export async function cutOut(crop: HTMLCanvasElement, onProgress?: (p: ModelProgress) => void, maxSide = 1024) {
   const { RawImage } = await import("@huggingface/transformers");
   const input = RawImage.fromCanvas(crop);
   let out: Mask;
@@ -242,7 +242,7 @@ export async function cutOut(crop: HTMLCanvasElement, onProgress?: (p: ModelProg
     rgba[i * 4 + 3] = out.data[i];
   }
   g.putImageData(new ImageData(rgba, out.width, out.height), 0, 0);
-  const t = trimAlpha(c);
+  const t = trimAlpha(c, maxSide);
   if (t.coverage < 0.02) return null;
   // the box is drawn tight round the garment, so the garment fills much of it. A small
   // coverage means the remover probably picked something else (a book lying on a shirt, hangers)
