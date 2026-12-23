@@ -45,20 +45,21 @@ export function AccessoryTable() {
     p.y = 0;
     return { p, rot: FIGURE_FACING - 0.35 };
   }, []);
-  const oak = useMemo(() => new THREE.MeshStandardMaterial({ color: new THREE.Color(0.55, 0.4, 0.27), roughness: 0.55 }), []);
-  const brass = useMemo(() => new THREE.MeshStandardMaterial({ color: new THREE.Color(0.75, 0.58, 0.3), metalness: 0.9, roughness: 0.3 }), []);
+  // transparent (fully opaque) so they draw after the Atelier still, like the figure
+  const oak = useMemo(() => new THREE.MeshStandardMaterial({ color: new THREE.Color(0.55, 0.4, 0.27), roughness: 0.55, transparent: true }), []);
+  const brass = useMemo(() => new THREE.MeshStandardMaterial({ color: new THREE.Color(0.75, 0.58, 0.3), metalness: 0.9, roughness: 0.3, transparent: true }), []);
   if (!items.length) return null;
   const H = 0.72;
   const span = 0.6;
   return (
     <group position={place.p} rotation={[0, place.rot, 0]}>
-      <mesh position={[0, H, 0]} material={oak}>
+      <mesh position={[0, H, 0]} material={oak} renderOrder={3}>
         <cylinderGeometry args={[0.36, 0.36, 0.03, 48]} />
       </mesh>
-      <mesh position={[0, H / 2, 0]} material={brass}>
+      <mesh position={[0, H / 2, 0]} material={brass} renderOrder={3}>
         <cylinderGeometry args={[0.018, 0.018, H, 12]} />
       </mesh>
-      <mesh position={[0, 0.01, 0]} material={brass}>
+      <mesh position={[0, 0.01, 0]} material={brass} renderOrder={3}>
         <cylinderGeometry args={[0.2, 0.22, 0.02, 32]} />
       </mesh>
       {items.map((it, i) => {
@@ -67,11 +68,11 @@ export function AccessoryTable() {
         const x = items.length === 1 ? 0 : -span / 2 + (span * i) / (items.length - 1);
         return (
           <group key={it.id} position={[x * 0.8, H + 0.015, (i % 2) * -0.08]}>
-            <mesh position={[0, h / 2, 0]}>
+            <mesh position={[0, h / 2, 0]} renderOrder={4}>
               <planeGeometry args={[w, h]} />
               <meshBasicMaterial map={it.tex} transparent alphaTest={0.02} toneMapped />
             </mesh>
-            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.002, 0.01]}>
+            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.002, 0.01]} renderOrder={3}>
               <circleGeometry args={[w * 0.45, 24]} />
               <meshBasicMaterial color={0x1c1a18} transparent opacity={0.28} depthWrite={false} />
             </mesh>

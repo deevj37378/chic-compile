@@ -4,7 +4,7 @@
  */
 import { BLOCKED_GARMENT, blockedGarmentName } from "../safety/text";
 import { localResetTime } from "../reset";
-import { SLOT_OF } from "../outfits/rules";
+import { SLOT_OF, today } from "../outfits/rules";
 import { all, del, getMeta, listGarments, one, put, setMeta } from "../closet/db";
 import type { Garment } from "../closet/types";
 import type { DayPlan, Look, Person, TryOnStep } from "../model";
@@ -248,7 +248,7 @@ export async function planDay(date: string, p: Partial<DayPlan>) {
 export const unplanDay = (date: string) => del("plans", date);
 
 /** Record that these garments were worn on a date (defaults to today). */
-export async function markWorn(garmentIds: string[], date = new Date().toISOString().slice(0, 10)) {
+export async function markWorn(garmentIds: string[], date = today()) {
   const closet = await listGarments();
   for (const id of garmentIds) {
     const g = closet.find((x) => x.id === id);

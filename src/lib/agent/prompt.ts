@@ -31,7 +31,7 @@ Style of speech: warm, specific, editorial; no filler. Spoken or chat replies ar
 export function stylistSystem(memory: string, scene: string) {
   const now = new Date();
   return (
-    STYLIST_SYSTEM.replace("{{TODAY}}", now.toISOString().slice(0, 10)).replace("{{WEEKDAY}}", now.toLocaleDateString("en-GB", { weekday: "long" })) +
+    STYLIST_SYSTEM.replace("{{TODAY}}", `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`).replace("{{WEEKDAY}}", now.toLocaleDateString("en-GB", { weekday: "long" })) +
     `\n\nWhat you remember about this visitor (they can read and edit this):\n${memory.slice(0, 3000)}\n\nCurrent scene (exact state):\n${scene.slice(0, 2000)}`
   );
 }

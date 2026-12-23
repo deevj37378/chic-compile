@@ -97,7 +97,10 @@ function plannerCanvas(plans: DayPlan[], looks: Look[], names: Record<string, st
   g.fillStyle = "#1f1b17";
   g.font = "italic 76px Georgia, serif";
   g.fillText("This week", 48, 92);
-  const days = Array.from({ length: 7 }, (_, i) => new Date(Date.now() + i * 86400000).toISOString().slice(0, 10));
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(Date.now() + i * 86400000);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  });
   const cw = (c.width - 96 - 6 * 16) / 7;
   days.forEach((d, i) => {
     const x = 48 + i * (cw + 16);

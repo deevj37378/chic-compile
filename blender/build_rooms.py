@@ -758,6 +758,31 @@ if RENDER:
     for room in ROOMS:
         for o in caps[room]:
             o.hide_render = True
+    # lighting modes, matching the live room's daylight / evening / office (Figure.tsx LIGHT)
+    mode = arg("--light", "daylight")
+    if mode == "evening":
+        sun.data.energy = 0.9
+        sun.data.color = (1.0, 0.62, 0.36)
+        el2 = math.radians(6)
+        d2 = Vector((0.85, 0.55, 0)).normalized()
+        d2 = Vector((d2.x * math.cos(el2), d2.y * math.cos(el2), -math.sin(el2)))
+        sun.rotation_euler = (-d2).to_track_quat("Z", "Y").to_euler()
+        bg.inputs["Color"].default_value = (0.32, 0.36, 0.55, 1)
+        bg.inputs["Strength"].default_value = 0.25
+        for ob in bpy.data.objects:
+            if ob.type == "LIGHT" and ob.name != "sun":
+                ob.data.energy *= 1.8
+                ob.data.color = (1.0, 0.76, 0.52)
+    elif mode == "office":
+        sun.data.energy = 1.4
+        sun.data.color = (0.95, 0.97, 1.0)
+        bg.inputs["Color"].default_value = (0.72, 0.78, 0.9, 1)
+        bg.inputs["Strength"].default_value = 0.55
+        for ob in bpy.data.objects:
+            if ob.type == "LIGHT" and ob.name != "sun":
+                ob.data.color = (0.93, 0.96, 1.0)
+        for k, (lx, ly) in enumerate(((9.0, 2.0), (11.2, 3.0), (9.0, 4.0))):
+            add_light("AREA", "office_panel%d" % k, (lx, ly, 2.97), 260, (0.93, 0.96, 1.0), size=1.2)
     # the live plants are real geometry here
     scene.render.resolution_x = arg("--rw", 1440)
     scene.render.resolution_y = arg("--rh", 900)

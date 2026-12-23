@@ -46,11 +46,16 @@ export default function Experience() {
   const quota = useApp((s) => s.quota);
   const [owned, setOwned] = useState(0);
   const [looks, setLooks] = useState(0);
+  const hasOutfit = useApp((s) => s.outfit.steps.length > 0);
   const [person, setPerson] = useState<Person | null>(null);
   const [dropFiles, setDropFiles] = useState<File[] | null>(null);
   const [dropHint, setDropHint] = useState(false);
   const [online, setOnline] = useState(true);
+  // on phones the Atelier panel starts folded so the figure is visible; it opens on a tap
   const [folded, setFolded] = useState(false);
+  useEffect(() => {
+    if (window.matchMedia("(max-width: 720px)").matches) setFolded(true);
+  }, []);
   const personUrl = useBlobUrl(person?.prepared);
 
   useEffect(() => {
@@ -208,11 +213,14 @@ export default function Experience() {
     setDropFiles(null);
   }, []);
   const s = STOPS[stop];
+  const ownPhoto = !!person && !person.sample;
   const steps = [
-    { done: !!personId, label: "Add your photo", act: () => setApp({ panel: "people" }) },
-    { done: owned > 0, label: "Add your clothes", act: () => (goTo(2), setApp({ panel: "closet" })) },
-    { done: looks > 0, label: "Ask the stylist for an outfit", act: () => setApp({ stylistOpen: true }) },
+    { done: ownPhoto, label: "Add your photo", act: () => setApp({ panel: "people" }) },
+    { done: owned >= 2, label: "Add a few clothes", act: () => (goTo(2), setApp({ panel: "closet" })) },
+    { done: looks > 0 || hasOutfit, label: "See your first outfit", act: () => setApp({ stylistOpen: true }) },
   ];
+  const doneSteps = steps.filter((x) => x.done).length;
+  const nextStep = steps.find((x) => !x.done);
 
   return (
     <div ref={root} className="experience">
@@ -248,6 +256,21 @@ export default function Experience() {
           </button>
         </nav>
       </header>
+      {ready && nextStep && stop > 0 && !panel && (
+        <div className="first-steps" role="group" aria-label={`Getting started: ${doneSteps} of 3 done`}>
+          <span className="first-bar" aria-hidden="true">
+            {steps.map((x, i) => (
+              <span key={i} className={x.done ? "is-done" : ""} />
+            ))}
+          </span>
+          <span className="first-text">
+            Step {doneSteps + 1} of 3{person?.sample && !ownPhoto ? " · looking around with the AI sample model" : ""}
+          </span>
+          <button className="btn btn-small btn-primary" onClick={nextStep.act}>
+            {nextStep.label}
+          </button>
+        </div>
+      )}
       {!online && (
         <p className="offline" role="status">
           You are offline. Your closet and looks are still here; try-ons and the stylist need a connection.
@@ -304,12 +327,21 @@ export default function Experience() {
           {s.id === "atelier" && <AtelierCard />}
           {s.id === "lookbook" && (
             <div className="card-actions">
-              <button className="btn btn-primary" onClick={() => setApp({ panel: "looks", lookbookTab: "looks" })}>
-                {looks ? `Saved looks (${looks})` : "Saved looks"}
-              </button>
-              <button className="btn" onClick={() => setApp({ panel: "looks", lookbookTab: "week" })}>
-                Week planner
-              </button>
+              {looks ? (
+                <button className="btn btn-primary" onClick={() => setApp({ panel: "looks", lookbookTab: "looks" })}>
+                  Saved looks ({looks})
+                </button>
+              ) : (
+                // an empty wall offers one thing to do
+                <button className="btn btn-primary" onClick={() => goTo(3)}>
+                  Make your first look
+                </button>
+              )}
+              {(looks > 0 || owned >= 2) && (
+                <button className="btn" onClick={() => setApp({ panel: "looks", lookbookTab: "week" })}>
+                  Week planner
+                </button>
+              )}
             </div>
           )}
         </aside>

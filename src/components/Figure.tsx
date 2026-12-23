@@ -307,13 +307,13 @@ export function Figure({ position }: { position: THREE.Vector3; facing?: number 
     <group position={position}>
       {front && (
         // under and behind the feet only: the room's lights are in front of the plinth
-        <mesh rotation={[-Math.PI / 2, 0, -FIGURE_FACING]} position={[Math.sin(FIGURE_FACING) * -0.28, 0.003, Math.cos(FIGURE_FACING) * -0.28]} material={cast} renderOrder={0}>
+        <mesh rotation={[-Math.PI / 2, 0, -FIGURE_FACING]} position={[Math.sin(FIGURE_FACING) * -0.28, 0.003, Math.cos(FIGURE_FACING) * -0.28]} material={cast} renderOrder={2}>
           <planeGeometry args={[size.w * 1.3, 0.9]} />
         </mesh>
       )}
       <group ref={group}>
         {front && (
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0.02]} material={shadow} renderOrder={1}>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0.02]} material={shadow} renderOrder={2}>
             <planeGeometry args={[size.w * 2, size.w * 0.75]} />
           </mesh>
         )}
@@ -321,7 +321,7 @@ export function Figure({ position }: { position: THREE.Vector3; facing?: number 
           <mesh
             geometry={geo}
             material={mat}
-            renderOrder={2}
+            renderOrder={3}
             onBeforeRender={(_r, _s, cam) => {
               const m = cam !== camera ? 1 : 0;
               if (mat.uniforms.uMirror.value !== m) {

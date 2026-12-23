@@ -10,6 +10,7 @@ import { currentP, tour } from "@/lib/progress";
 import { Figure, LIGHT } from "./Figure";
 import { LookbookWall } from "./LookbookWall";
 import { AccessoryTable } from "./AccessoryTable";
+import { AtelierStill, still } from "./AtelierStill";
 import { Props } from "./Props";
 import { registerCapture } from "./sceneBridge";
 import { getApp, subscribeApp } from "@/lib/app/state";
@@ -290,7 +291,7 @@ function CameraRig() {
     const k = tour.reducedMotion ? 0 : 1 - Math.exp(-dt * 2.5);
     d.x += (d.tx - d.x) * k;
     d.y += (d.ty - d.y) * k;
-    const amt = tour.reducedMotion || o ? 0 : 0.06;
+    const amt = tour.reducedMotion || o || still.w > 0.001 ? 0 : 0.06;
     cam.position.copy(pos);
     cam.position.x += d.x * amt * (p > 1.6 ? 1 : 6);
     cam.position.y -= d.y * amt * (p > 1.6 ? 0.6 : 3);
@@ -377,6 +378,7 @@ export default function Scene({ onReady }: { onReady: () => void }) {
       </Suspense>
       {showFigure && <Wardrobes />}
       {showFigure && <Props />}
+      {showFigure && <AtelierStill />}
       {showFigure && <Figure position={FIGURE_POS} facing={FIGURE_FACING} />}
       {showFigure && <AccessoryTable />}
       {showFigure && <LookbookWall />}

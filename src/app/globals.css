@@ -2305,3 +2305,135 @@ html:has(.doc) {
 .buy-products {
   flex-basis: 100%;
 }
+
+/* Atelier: three main actions, the rest under More */
+.atelier-main {
+  margin-top: 10px;
+}
+details.more {
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+details.more > summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 600;
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 2px;
+  border-radius: 6px;
+}
+details.more > summary::-webkit-details-marker {
+  display: none;
+}
+details.more > summary::after {
+  content: "▾";
+  font-size: 0.75rem;
+  transition: transform 0.2s;
+}
+details.more[open] > summary::after {
+  transform: rotate(180deg);
+}
+details.more > * + * {
+  margin-top: 10px;
+}
+
+/* navigation readable over any room: a glass pill behind the logo and the room dots */
+.brand {
+  padding: 7px 14px 7px 11px;
+  border-radius: 999px;
+  background: rgba(251, 248, 243, 0.86);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 2px 14px -6px rgba(30, 22, 14, 0.35);
+  color: var(--ink);
+}
+.dots {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(251, 248, 243, 0.86);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 2px 14px -6px rgba(30, 22, 14, 0.35);
+}
+.tick {
+  opacity: 0.32;
+}
+.dot-label {
+  bottom: 30px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(251, 248, 243, 0.92);
+  color: var(--ink);
+  box-shadow: 0 2px 10px -6px rgba(30, 22, 14, 0.4);
+}
+@media (min-width: 900px) {
+  /* wide screens: every room is named under its dot */
+  .dots {
+    padding: 4px 14px 18px;
+    border-radius: 18px;
+  }
+  .dot-label {
+    bottom: -16px;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    font-size: 0.6rem;
+    opacity: 0.62;
+  }
+  .dot.is-active .dot-label {
+    opacity: 1;
+  }
+}
+
+/* first visit: three steps with progress */
+.first-steps {
+  position: fixed;
+  top: calc(var(--gutter) + 52px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 999px;
+  background: rgba(251, 248, 243, 0.92);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 4px 18px -8px rgba(30, 22, 14, 0.4);
+  font-size: 0.8rem;
+  max-width: calc(100vw - 2 * var(--gutter));
+}
+.first-bar {
+  display: flex;
+  gap: 3px;
+}
+.first-bar span {
+  width: 16px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.first-bar span.is-done {
+  background: var(--ok);
+}
+.first-text {
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 640px) {
+  .first-steps {
+    top: calc(var(--gutter) + 50px);
+    font-size: 0.74rem;
+    gap: 8px;
+  }
+  .first-text {
+    max-width: 30vw;
+  }
+}

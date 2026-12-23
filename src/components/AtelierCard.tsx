@@ -53,6 +53,38 @@ export function AtelierCard() {
   const wearable = closet.filter((g) => tryOnSlot(g.type) && (g.status ?? "available") === "available");
   const left = quota?.remaining.tryon;
 
+  const metrics = (
+      <dl className="metrics" aria-label="Try-on measurements">
+          {o.timings.cached && o.status === "done" ? (
+            <div style={{ gridColumn: "span 2" }}>
+              <dt>Reused</dt>
+              <dd title="Made earlier and kept on this device; no try-on spent">
+                made earlier in {sec(o.steps.reduce((t, s) => t + (s.timings.engineMs ?? 0) + (s.timings.uploadMs ?? 0), 0))}
+              </dd>
+            </div>
+          ) : (
+            <>
+              <div>
+                <dt title="From pressing Try on to the first newly made layer on screen (layers made earlier are reused instantly)">First new image</dt>
+                <dd>{sec(o.timings.firstImageMs)}</dd>
+              </div>
+              <div>
+                <dt>Final look</dt>
+                <dd>{o.status === "done" ? sec(o.timings.totalMs) : "…"}</dd>
+              </div>
+            </>
+          )}
+          <div>
+            <dt>Match</dt>
+            <dd>{score !== null ? `${score}/100` : checking || running ? "checking" : "–"}</dd>
+          </div>
+          <div>
+            <dt>Made by</dt>
+            <dd>{o.engine === "clothsy" ? "main service" : "free backup"}</dd>
+          </div>
+        </dl>
+  );
+
   const toggle = (id: string) => {
     const g = byId.get(id)!;
     setSel((cur) => {
@@ -144,40 +176,6 @@ export function AtelierCard() {
         </p>
       )}
 
-      {(o.steps.length > 0 || running) && (
-        <details className="details-link">
-          <summary>Details</summary>
-        <dl className="metrics" aria-label="Try-on measurements">
-          {o.timings.cached && o.status === "done" ? (
-            <div style={{ gridColumn: "span 2" }}>
-              <dt>Reused</dt>
-              <dd title="Made earlier and kept on this device; no try-on spent">
-                made earlier in {sec(o.steps.reduce((t, s) => t + (s.timings.engineMs ?? 0) + (s.timings.uploadMs ?? 0), 0))}
-              </dd>
-            </div>
-          ) : (
-            <>
-              <div>
-                <dt title="From pressing Try on to the first newly made layer on screen (layers made earlier are reused instantly)">First new image</dt>
-                <dd>{sec(o.timings.firstImageMs)}</dd>
-              </div>
-              <div>
-                <dt>Final look</dt>
-                <dd>{o.status === "done" ? sec(o.timings.totalMs) : "…"}</dd>
-              </div>
-            </>
-          )}
-          <div>
-            <dt>Match</dt>
-            <dd>{score !== null ? `${score}/100` : checking || running ? "checking" : "–"}</dd>
-          </div>
-          <div>
-            <dt>Engine</dt>
-            <dd>{o.engine === "clothsy" ? "Clothsy" : "FASHN"}</dd>
-          </div>
-        </dl>
-        </details>
-      )}
 
       {running && (
         <div className="row">
@@ -187,25 +185,66 @@ export function AtelierCard() {
         </div>
       )}
 
-      {o.steps.length > 0 && !running && (
-        <>
-          <div className="turn-control">
-            <label htmlFor="turn">Turn</label>
-            {turnMax > 0 ? (
-              <input id="turn" type="range" min={-turnMax} max={turnMax} step={1} value={turn} onChange={(e) => setApp({ turn: Number(e.target.value) })} aria-valuetext={`${Math.round(turn)} degrees`} />
-            ) : ts?.running && ts.key === o.steps.at(-1)?.key ? (
-              <span className="small" role="status">
-                <span className="dotdot" aria-hidden="true" /> Making the side views: {ts.done} of {ts.total} (about 30–60 s each). You can keep browsing.
-              </span>
-            ) : (
-              <span className="row tight">
-                <button className="btn btn-small" onClick={() => startTurnaround(o.steps.at(-1)!)}>
-                  Make it turn (±90°)
+      {!running && (
+        <div className="row atelier-main">
+          <button className={`btn btn-small ${o.steps.length ? "" : "btn-primary"}`} aria-expanded={picking} onClick={() => setPicking(!picking)}>
+            {picking ? "Close the picker" : o.steps.length ? "Change outfit" : "Pick clothes to try on"}
+          </button>
+          {o.steps.length > 0 && (
+            <button
+              className="btn btn-primary btn-small"
+              onClick={async () => {
+                const l = await saveLook(name);
+                setNote(l ? `Saved to the Lookbook as “${l.name}”.` : "Nothing to save yet.");
+              }}
+            >
+              {o.lookId ? "Saved ✓" : "Save"}
+            </button>
+          )}
+          <button className="btn btn-small" onClick={() => askStylist(o.steps.length ? "What do you think of this look on me? Be specific about the clothes." : "What should I try on today?")}>
+            Ask the stylist
+          </button>
+        </div>
+      )}
+
+      {!running && picking && (
+        <div className="picker">
+          {wearable.length === 0 ? (
+            <p className="muted small">No available clothes yet. Add some in the Closet first.</p>
+          ) : (
+            <>
+              <ul className="pick-grid">
+                {wearable.map((g) => (
+                  <PickItem key={g.id} g={g} on={sel.includes(g.id)} onClick={() => toggle(g.id)} />
+                ))}
+              </ul>
+              <div className="row">
+                <button
+                  className="btn btn-primary btn-small"
+                  disabled={!sel.length}
+                  onClick={() => {
+                    setPicking(false);
+                    wearOutfit(sel, { confirmLast: async (n) => window.confirm(`This uses your last ${n === 1 ? "try-on" : `${n} try-ons`} for today. Go ahead?`) });
+                  }}
+                >
+                  Try on {sel.length ? `${sel.length} ${sel.length === 1 ? "piece" : "pieces"}` : ""}
                 </button>
-                <span className="muted small">{ts?.error && ts.key === o.steps.at(-1)?.key ? ts.error : `Uses ${TURN_ANGLES.length} free GPU runs. Only the front is the try-on itself; the side views are generated and the far side is mirrored.`}</span>
-              </span>
-            )}
-          </div>
+                {left !== undefined && <span className="muted small">{left} try-on{left === 1 ? "" : "s"} left today · layers made before are free</span>}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {note && (
+        <p className="message" role="status">
+          {note}
+        </p>
+      )}
+
+      {o.steps.length > 0 && !running && (
+        <details className="more">
+          <summary>More</summary>
           <div className="seg" role="radiogroup" aria-label="Lighting">
             {(Object.keys(LIGHTING_LABEL) as Lighting[]).map((l) => (
               <button key={l} role="radio" aria-checked={lighting === l} className={lighting === l ? "is-on" : ""} onClick={() => setApp({ lighting: l })}>
@@ -213,19 +252,29 @@ export function AtelierCard() {
               </button>
             ))}
           </div>
+          <div className="turn-control">
+            <label htmlFor="turn">Turn</label>
+            {turnMax > 0 ? (
+              <input id="turn" type="range" min={-turnMax} max={turnMax} step={1} value={turn} onChange={(e) => setApp({ turn: Number(e.target.value) })} aria-valuetext={`${Math.round(turn)} degrees`} />
+            ) : ts?.running && ts.key === o.steps.at(-1)?.key ? (
+              <span className="small" role="status">
+                <span className="dotdot" aria-hidden="true" /> Making the side views: {ts.done} of {ts.total}. You can keep browsing.
+              </span>
+            ) : (quota?.remaining.gpu ?? 0) >= TURN_ANGLES.length ? (
+              <span className="row tight">
+                <button className="btn btn-small" onClick={() => startTurnaround(o.steps.at(-1)!)}>
+                  Make it turn (±90°)
+                </button>
+                <span className="muted small">{ts?.error && ts.key === o.steps.at(-1)?.key ? ts.error : "Takes a few minutes. Only the front is the try-on itself; the side views are generated."}</span>
+              </span>
+            ) : (
+              <span className="muted small">Turning is not available right now.</span>
+            )}
+          </div>
           <div className="row">
             <input className="look-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name this look" maxLength={60} aria-label="Look name" />
-            <button
-              className="btn btn-primary btn-small"
-              onClick={async () => {
-                const l = await saveLook(name);
-                setNote(l ? `Saved to the Lookbook as “${l.name}”.` : "Nothing to save yet.");
-                // saving a look also makes its turning views (cached, never made twice)
-                if (l && o.steps.length && (quota?.remaining.gpu ?? 0) >= TURN_ANGLES.length) startTurnaround(o.steps.at(-1)!);
-              }}
-            >
-              {o.lookId ? "Update look" : "Save look"}
-            </button>
+          </div>
+          <div className="row">
             <button
               className="btn btn-small"
               onClick={async () => {
@@ -235,11 +284,6 @@ export function AtelierCard() {
             >
               I wore this today
             </button>
-          </div>
-          <div className="row">
-            <button className="btn btn-small" onClick={() => askStylist("What do you think of this look on me? Be specific about the clothes.")}>
-              Ask the stylist
-            </button>
             <button className="btn btn-small" onClick={() => askStylist("As my designer, give me safe, elevated and bold versions of this outfit from my own clothes.")}>
               Designer versions
             </button>
@@ -247,45 +291,17 @@ export function AtelierCard() {
               Back to my photo
             </button>
           </div>
-        </>
+          <details className="details-link">
+            <summary>Details</summary>
+            {metrics}
+          </details>
+        </details>
       )}
-      {note && (
-        <p className="message" role="status">
-          {note}
-        </p>
-      )}
-
-      {!running && (
-        <div className="picker">
-          <button className="btn btn-small" aria-expanded={picking} onClick={() => setPicking(!picking)}>
-            {picking ? "Close the picker" : o.steps.length ? "Change the outfit" : "Pick clothes to try on"}
-          </button>
-          {picking &&
-            (wearable.length === 0 ? (
-              <p className="muted small">No available clothes yet. Add some in the Closet first.</p>
-            ) : (
-              <>
-                <ul className="pick-grid">
-                  {wearable.map((g) => (
-                    <PickItem key={g.id} g={g} on={sel.includes(g.id)} onClick={() => toggle(g.id)} />
-                  ))}
-                </ul>
-                <div className="row">
-                  <button
-                    className="btn btn-primary btn-small"
-                    disabled={!sel.length}
-                    onClick={() => {
-                      setPicking(false);
-                      wearOutfit(sel, { confirmLast: async (n) => window.confirm(`This uses your last ${n === 1 ? "try-on" : `${n} try-ons`} for today. Go ahead?`) });
-                    }}
-                  >
-                    Try on {sel.length ? `${sel.length} ${sel.length === 1 ? "piece" : "pieces"}` : ""}
-                  </button>
-                  {left !== undefined && <span className="muted small">{left} try-on{left === 1 ? "" : "s"} left today · layers made before are free</span>}
-                </div>
-              </>
-            ))}
-        </div>
+      {running && (
+        <details className="details-link">
+          <summary>Details</summary>
+          {metrics}
+        </details>
       )}
       <p className="card-note">AI-generated visualisation. Not proof of fit.</p>
     </div>
