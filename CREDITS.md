@@ -66,3 +66,7 @@ Every asset, model, service and library Chic Compile uses, with its source and l
 
 - Blender 5.3 (GPL; its output files are not covered by the GPL).
 - mflux (MIT), for local turning views and test people.
+
+## Figure cut-out
+- MediaPipe Tasks Vision 1.3.0, multiclass selfie segmenter and pose landmarker (full) — Google, Apache-2.0. Self-hosted from `public/mediapipe` (downloaded by `scripts/fetch-mediapipe.mjs`).
+- Photo-guide examples (`public/guide/`) are AI-generated people made locally with FLUX.2 klein 4B (Apache-2.0); not real people.

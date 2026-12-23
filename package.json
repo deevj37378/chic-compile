@@ -12,11 +12,14 @@
     "test:scroll": "node scripts/test-scroll.mjs",
     "test:closet": "node scripts/test-closet.mjs",
     "test": "node --import ./test/register.mjs --test test/unit/*.test.ts",
-    "e2e": "node scripts/e2e-journey.mjs http://localhost:3200"
+    "e2e": "node scripts/e2e-journey.mjs http://localhost:3200",
+    "predev": "node scripts/fetch-mediapipe.mjs",
+    "prebuild": "node scripts/fetch-mediapipe.mjs"
   },
   "dependencies": {
     "@gradio/client": "^2.9.0",
     "@huggingface/transformers": "^4.3.2",
+    "@mediapipe/tasks-vision": "1.3.0",
     "@react-three/fiber": "^9.8.2",
     "clothsy-ai": "^0.1.1",
     "gsap": "^3.15.1",

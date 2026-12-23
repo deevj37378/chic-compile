@@ -75,13 +75,14 @@ export async function POST(request: Request) {
     add(r.feetVisible, "Feet visible", "Your feet are not visible. Step back so your shoes are in the photo.");
     add(r.facingCamera, "Facing the camera", "Face the camera straight on, with your shoulders square to it.");
     add(r.sharp, "Sharp", "The photo is blurred. Hold still or use the timer, and tap to focus on yourself.");
-    add(r.wellLit, "Well lit", "The light is uneven. Stand facing a window or a lamp, not with the light behind you.");
+    add(r.wellLit, "Well lit", "The photo is dark. Stand facing a window in daylight, or turn on more lights.");
     add(r.armsAway, "Arms a little away from the body", "Let your arms hang slightly away from your sides, so the sides of the clothes show.");
     add(r.clothingVisible, "Clothes visible", "Something covers your clothes. Put down bags or coats you are holding.");
     add(!r.holdingSomething, "Hands free", "You are holding something. Put it down, so only you and your clothes are in the picture.");
     add(r.feetVisible && !r.feetCropped, "Feet not cut off", "The bottom of the photo cuts through your feet. Leave a little space below your shoes.");
     add(r.plainBackground && !r.darkBackground, "Plain, light background", r.darkBackground ? "The background around you is dark (like a dark doorway). Stand in front of a plain, light wall." : "The background is busy. Stand in front of a plain wall, so you can be cut out cleanly.");
-    add(r.evenLight, "Even light", "One side of you is much brighter. Face the window or lamp so the light falls evenly on you.");
+    // one message about light at a time
+    if (r.wellLit) add(r.evenLight, "Even light", "One side of you is much brighter, or the light is behind you. Face the window or lamp so the light falls evenly on you.");
     add(Math.max(original.width, original.height) >= 1000, "Enough detail", `The photo is small (${original.width}×${original.height}). Use the camera's full resolution, at least 1000 pixels tall.`);
     if (!r.modestlyDressed) issues.unshift("Please use a photo of yourself in everyday clothes: an opaque top and bottom, or a dress. Swimwear, underwear and see-through clothes can't be used.");
     if (r.apparentAge === "unsure") issues.unshift("We couldn't tell from this photo that you are an adult. Please use a different, clearer photo of yourself.");

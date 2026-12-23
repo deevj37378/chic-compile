@@ -1,0 +1,34 @@
+// New visitor: agree, use the sample model, see "This is how you'll look", use it, then the Atelier.
+// node scripts/shoot-preview.mjs <url> <outdir> [width height]
+import { chromium } from "playwright";
+const [url = "http://localhost:3200", out = "private/shots", w = "1440", h = "900"] = process.argv.slice(2);
+const b = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--ignore-gpu-blocklist", "--enable-unsafe-webgpu"] });
+const pg = await b.newPage({ viewport: { width: +w, height: +h }, deviceScaleFactor: 1 });
+pg.on("pageerror", (e) => console.log("pageerror", e.message));
+await pg.goto(url, { waitUntil: "load" });
+await pg.waitForTimeout(1500);
+await pg.getByRole("button", { name: "Add your photo" }).first().click();
+await pg.getByLabel("I am 18 or older", { exact: false }).check();
+await pg.getByLabel("I agree to send them", { exact: false }).check();
+await pg.getByRole("button", { name: "Agree" }).click();
+await pg.screenshot({ path: `${out}/preview-0-panel-${w}.png` });
+await pg.getByText("How to take a good photo").click();
+await pg.waitForTimeout(500);
+await pg.screenshot({ path: `${out}/preview-1-guide-${w}.png` });
+await pg.getByRole("button", { name: "Use the sample model" }).first().click();
+await pg.getByRole("heading", { name: "This is how you’ll look" }).waitFor({ timeout: 180000 });
+await pg.locator(".fp-stage img").waitFor({ timeout: 180000 });
+await pg.waitForTimeout(800);
+await pg.locator(".figure-preview").scrollIntoViewIfNeeded();
+await pg.screenshot({ path: `${out}/preview-2-look-${w}.png` });
+await pg.getByRole("button", { name: "Touch up the outline" }).click();
+await pg.waitForTimeout(1500);
+await pg.screenshot({ path: `${out}/preview-3-brush-${w}.png` });
+await pg.getByRole("button", { name: "Cancel" }).click();
+await pg.getByRole("button", { name: "Use this" }).click();
+await pg.waitForTimeout(800);
+await pg.keyboard.press("Escape");
+await pg.evaluate(() => { const max = document.documentElement.scrollHeight - innerHeight; window.scrollTo(0, (max * 3) / 4); });
+await pg.waitForTimeout(9000);
+await pg.screenshot({ path: `${out}/preview-4-atelier-${w}.png` });
+await b.close();

@@ -16,17 +16,41 @@ export interface FigureCut {
   feet: [number, number][];
   /** true when the background could not be removed and the photo is shown in a frame */
   framed: boolean;
+  /** gentle exposure and white balance for the whole picture (never from skin) */
+  gain?: [number, number, number];
+  /** the preview gate's verdict for the visitor's own photo */
+  quality?: { ok: boolean; problems: string[]; notes: string[] };
+  method?: string;
+  /** where the cut-out sits in the photo, as fractions [x, y, w, h] */
+  crop?: [number, number, number, number];
+  /** touched up by hand with the brush */
+  edited?: boolean;
 }
+
+/** Cut-out version: bump whenever the cut-out changes so old ones are redone. */
+export const CUT_VERSION = "v4";
 
 const inflight = new Map<string, Promise<FigureCut>>();
 
 export function figureCut(key: string, image: Blob): Promise<FigureCut> {
-  const k = `cut:v3:${key}`;
+  const k = `cut:${CUT_VERSION}:${key}`;
   let p = inflight.get(k);
   if (p) return p;
   p = (async () => {
     const hit = await getMeta<FigureCut>(k);
     if (hit) return hit;
+    // the person model + BiRefNet: only the connected person, measured head to soles
+    try {
+      const { personFigure } = await import("./person");
+      const f = await personFigure(image);
+      if (f.width > 20 && f.height > 60) {
+        const res: FigureCut = { blob: f.blob, width: f.width, height: f.height, feet: f.feet, framed: false, gain: f.gain, quality: f.quality, method: f.method, crop: f.crop };
+        await setMeta(k, res).catch(() => {});
+        return res;
+      }
+    } catch (e) {
+      console.warn("person cut-out failed, using the general remover", e);
+    }
     const bmp = await decode(image);
     const c = canvasOf(bmp.width, bmp.height);
     c.getContext("2d")!.drawImage(bmp, 0, 0);
@@ -120,3 +144,11 @@ export interface TurnSet {
 
 export const getTurnSet = (key: string) => getMeta<TurnSet>(`turn:${key}`);
 export const saveTurnSet = (t: TurnSet) => setMeta(`turn:${t.key}`, t);
+
+/** The visitor's own figure for a photo (used by the preview before the photo is saved). */
+export const personCut = (hash: string, prepared: Blob) => figureCut(hash, prepared);
+
+/** Save a touched-up cut-out in place of the automatic one. */
+export async function saveEditedCut(hash: string, cut: FigureCut) {
+  await setMeta(`cut:${CUT_VERSION}:${hash}`, { ...cut, edited: true });
+}

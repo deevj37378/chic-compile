@@ -40,6 +40,10 @@ export interface AppState {
   /** degrees the figure is turned from facing the viewer (−180..180) */
   turn: number;
   turnMax: number;
+  /** which wardrobe is open in the closet (doors swing, light on, camera closer) */
+  wardrobe: null | "clothes" | "accessories";
+  /** bumped when the visitor touches up their cut-out, so the figure reloads */
+  figureRev: number;
   lighting: Lighting;
   pointer: Pointer | null;
   /** current scroll stop: 0 hero, 1 plan, 2 closet, 3 atelier, 4 lookbook */
@@ -80,6 +84,8 @@ let state: AppState = {
   outfit: emptyOutfit(),
   turn: 0,
   turnMax: 0,
+  figureRev: 0,
+  wardrobe: null,
   lighting: "daylight",
   pointer: null,
   stop: 0,

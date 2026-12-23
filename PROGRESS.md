@@ -119,6 +119,16 @@ Zero Clothsy credits and zero Hugging Face runs: the test server runs with `LIMI
 - Real checks (free Gemini): sample model, two test people, three try-on results, a turning view and three garments allowed (1.6–6.4 s); a bikini top refused even when renamed "Blue shorts"; swim trunks refused after tightening the wording. No nude or underwear photos of people were made for testing; that case is covered by the fail-closed design and the garment and text rules.
 - Tests: 22 automated (word rules, tool calls, agent route, fail-closed image checks).
 
+### 2. Your figure — done
+- New cut-out (`src/lib/figure/person.ts`, `mask.ts`): MediaPipe multiclass selfie segmenter decides what is the person (hair, face, skin, clothes; glasses at the face and shoes at the feet), MediaPipe pose finds head, hands and feet, BiRefNet gives the fine edge near the person. Only the connected person is kept (door frames, railings, furniture dropped), holes inside the person filled, the outer ring choked and the old background colour removed from the edge. Height runs from the top of the head to the soles (pose-limited, so a door frame above or a floor shadow below cannot stretch it). Cache bumped to `cut:v4`.
+- "This is how you'll look" before a photo is saved: the cut-out on the Atelier's colours with its shadow; problems (head or feet cut off, more than one person, small in frame, holding something) change the main button to "Take another photo"; "Touch up the outline" opens a brush (erase / add back from the photo, undo).
+- Photo guide with one good and four bad AI-generated examples; the timer camera stays.
+- Light: one gentle gain for the whole picture from the background only (white balance half-strength ±10%, exposure +1/3 stop to −5%), applied in the figure shader. Checked on light, medium and dark skin: no visible change of skin tone; a dim photo brightens.
+- Shadows: tight contact shadow under each shoe from the pose's heel and toe points, plus a soft fixed cast shadow behind; no shadow at all on an empty plinth. The figure is no longer drawn in mirrors (no ghost).
+- Tested on 10 AI-generated adults (FLUX.2 klein, on this Mac) + the sample: dark doorway, messy room, towel in hand, bare feet, glasses, long hair, loose clothes, larger build, light skin in dim light, dark skin in bright sun. All 11 cut cleanly (1.9–20 s on this Mac while Blender was rendering). The towel touches the hand, so pixels alone keep it: the photo check blocks that photo ("You are holding something…"). Before/after images: `private/figure-tests/out/` (not in git).
+- The photo check now also reports dark doorways, busy rooms and uneven light (one light message at a time).
+- MediaPipe files are fetched by `scripts/fetch-mediapipe.mjs` before dev/build (not committed: 40 MB).
+
 ## Realism results (measured)
 **Try-on (Clothsy)**, sample model `public/samples/sample-person.jpg` (AI-generated, Z-Image-Turbo seed 1000):
 - Striped shirt alone: 16.2 s engine time, upload 0.26 s, download 0.95 s, 900×1600 output. Photoreal; face, hair, trousers and shoes kept; stripes kept; collar changed slightly.

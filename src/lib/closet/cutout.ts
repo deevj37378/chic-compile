@@ -266,3 +266,14 @@ if (typeof window !== "undefined" && process.env.NODE_ENV !== "production") {
     return { device: cutoutDevice, ok: !!out, confident: out?.confident, ms: Math.round(performance.now() - t), w: out?.canvas.width, h: out?.canvas.height, png: out?.canvas.toDataURL("image/png") };
   };
 }
+
+/** BiRefNet's soft mask at the canvas's full size (not trimmed), or null without WebGPU. */
+export async function birefnetMask(canvas: HTMLCanvasElement): Promise<Mask | null> {
+  const { RawImage } = await import("@huggingface/transformers");
+  try {
+    return await (await loadSegmenter())(RawImage.fromCanvas(canvas));
+  } catch {
+    return null;
+  }
+}
+export type { Mask };

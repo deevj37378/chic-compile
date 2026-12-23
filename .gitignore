@@ -15,3 +15,4 @@ pipeline/work/
 __pycache__/
 test/fixtures/clothes/*-full.jpg
 private/
+public/mediapipe/

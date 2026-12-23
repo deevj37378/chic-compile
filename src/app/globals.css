@@ -1974,3 +1974,134 @@ html:has(.doc) {
     display: none;
   }
 }
+
+/* "This is how you'll look" */
+.figure-preview {
+  margin: 12px 0;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.4);
+}
+.figure-preview h3 {
+  margin: 0 0 10px;
+}
+.fp-stage {
+  position: relative;
+  height: min(56vh, 460px);
+  border-radius: 10px;
+  /* the Atelier's plaster wall and pale floor */
+  background: linear-gradient(to bottom, #e4e0d8 0%, #ddd8cf 80%, #d3cdc3 80%, #e8e4dd 100%);
+  overflow: hidden;
+}
+.fp-stage img {
+  position: absolute;
+  left: 50%;
+  bottom: 9%;
+  translate: -50% 0;
+  height: 86%;
+  width: auto;
+  max-width: 92%;
+  object-fit: contain;
+  object-position: bottom;
+}
+.fp-shadow {
+  position: absolute;
+  bottom: calc(9% - 20px);
+  left: 50%;
+  translate: -50% 0;
+  width: 60%;
+  height: 40px;
+}
+.fp-problems {
+  margin: 10px 0 6px;
+  padding-left: 18px;
+  color: var(--bad);
+  font-size: 0.9rem;
+}
+.fp-notes {
+  margin: 0 0 6px;
+  padding-left: 18px;
+}
+.fp-brush .row {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.fp-canvas {
+  display: block;
+  max-height: min(56vh, 480px);
+  max-width: 100%;
+  margin: 8px auto;
+  border-radius: 8px;
+  background: repeating-conic-gradient(#ddd 0 25%, #f6f6f6 0 50%) 0 0 / 16px 16px;
+  cursor: crosshair;
+}
+.photo-guide {
+  margin: 10px 0 4px;
+  text-align: left;
+}
+.photo-guide summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.photo-guide ul {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  list-style: none;
+  padding: 8px 0 4px;
+  margin: 0;
+}
+.photo-guide li {
+  flex: 0 0 104px;
+  font-size: 0.78rem;
+  line-height: 1.25;
+}
+.photo-guide img {
+  display: block;
+  width: 104px;
+  height: 172px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 2px solid var(--bad);
+  margin-bottom: 4px;
+}
+.photo-guide .is-ok img {
+  border-color: var(--ok);
+}
+.photo-guide .is-ok strong {
+  color: var(--ok);
+}
+.photo-guide .is-bad strong {
+  color: var(--bad);
+}
+.scene-captions {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+.scene-caption {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-line);
+  background: rgba(250, 247, 242, 0.86);
+  backdrop-filter: blur(8px);
+  color: var(--ink);
+  font: 600 0.92rem/1 inherit;
+  font-family: inherit;
+  box-shadow: 0 8px 24px -12px rgba(40, 28, 16, 0.5);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.scene-caption:hover,
+.scene-caption:focus-visible {
+  background: #fff;
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}

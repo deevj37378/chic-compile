@@ -1,5 +1,6 @@
 "use client";
 
+import { FIGURE_FACING } from "@/lib/tour";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useSyncExternalStore, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
@@ -36,6 +37,7 @@ const frag = /* glsl */ `
   uniform sampler2D mapB;
   uniform float uMix;
   uniform vec3 uTint;
+  uniform vec3 uGain;
   uniform float uKey;
   uniform float uOpacity;
   uniform float uFramed;
@@ -54,9 +56,9 @@ const frag = /* glsl */ `
     // light from the window side and a touch of occlusion at the feet
     float side = 1.0 + uKey * (0.5 - vUv.x);
     float foot = mix(0.86, 1.0, smoothstep(0.0, 0.05, vUv.y));
-    vec3 col = c.rgb * uTint * side * foot;
-    // seen in the mirror: the back, which we do not have, so a soft back-lit silhouette
-    if (uMirror > 0.5) col = mix(col, vec3(dot(col, vec3(0.299, 0.587, 0.114))), 0.7) * 0.2;
+    vec3 col = c.rgb * uGain * uTint * side * foot;
+    // a mirror would show the back, which we do not have: the figure is simply not drawn there
+    if (uMirror > 0.5) discard;
     gl_FragColor = vec4(col, c.a * uOpacity);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -112,6 +114,7 @@ export function Figure({ position }: { position: THREE.Vector3; facing?: number 
   const [front, setFront] = useState<Loaded | null>(null);
   const [turn, setTurn] = useState<{ set: TurnSet; texs: THREE.Texture[]; aspect: number } | null>(null);
   // reload when a turning job for this look finishes
+  const figureRev = useApp((s) => s.figureRev);
   const turnReady = useSyncExternalStore(onTurnStatus, () => { const t = turnStatus(); return t && !t.running && !t.error && t.done === t.total ? t.key : ""; }, () => "");
   const group = useRef<THREE.Group>(null);
   const opacity = useRef(0);
@@ -163,7 +166,7 @@ export function Figure({ position }: { position: THREE.Vector3; facing?: number 
     return () => {
       live = false;
     };
-  }, [personId, lastStep, turnReady]);
+  }, [personId, lastStep, turnReady, figureRev]);
 
   const mat = useMemo(
     () =>
@@ -173,7 +176,7 @@ export function Figure({ position }: { position: THREE.Vector3; facing?: number 
         side: THREE.DoubleSide,
         transparent: true,
         depthWrite: true,
-        uniforms: { mapA: { value: null }, mapB: { value: null }, uMix: { value: 0 }, uTint: { value: new THREE.Color() }, uKey: { value: 0.1 }, uOpacity: { value: 0 }, uFramed: { value: 0 }, uMirror: { value: 0 } },
+        uniforms: { mapA: { value: null }, mapB: { value: null }, uMix: { value: 0 }, uTint: { value: new THREE.Color() }, uGain: { value: new THREE.Vector3(1, 1, 1) }, uKey: { value: 0.1 }, uOpacity: { value: 0 }, uFramed: { value: 0 }, uMirror: { value: 0 } },
       }),
     [],
   );
@@ -188,11 +191,30 @@ export function Figure({ position }: { position: THREE.Vector3; facing?: number 
     const c = shadowCanvas(front?.cut.feet ?? [[0.35, 0.65]]);
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.NoColorSpace;
-    return new THREE.MeshBasicMaterial({ map: t, color: 0x24170e, transparent: true, opacity: 0.62, depthWrite: false, toneMapped: false });
+    return new THREE.MeshBasicMaterial({ map: t, color: 0x1c1a18, transparent: true, opacity: 0.62, depthWrite: false, toneMapped: false });
   }, [front]);
+  // a soft cast shadow fixed in the room, falling away from the lights in front of the plinth
+  const cast = useMemo(() => {
+    const c = document.createElement("canvas");
+    c.width = 128;
+    c.height = 128;
+    const g = c.getContext("2d")!;
+    const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    r.addColorStop(0, "rgba(0,0,0,0.55)");
+    r.addColorStop(0.5, "rgba(0,0,0,0.22)");
+    r.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = r;
+    g.fillRect(0, 0, 128, 128);
+    const t = new THREE.CanvasTexture(c);
+    return new THREE.MeshBasicMaterial({ map: t, color: 0x1c1a18, transparent: true, opacity: 0.35, depthWrite: false, toneMapped: false });
+  }, []);
 
   useEffect(() => {
     mat.uniforms.uFramed.value = front?.cut.framed ? 1 : 0;
+    // one gentle exposure and white-balance gain for the whole picture, measured from the
+    // photo's background light (never from skin), so the person sits in the room's light
+    const gn = front?.cut.gain ?? [1, 1, 1];
+    (mat.uniforms.uGain.value as THREE.Vector3).set(gn[0], gn[1], gn[2]);
     if (front) {
       mat.uniforms.mapA.value = front.tex;
       mat.uniforms.mapB.value = front.tex;
@@ -283,10 +305,18 @@ export function Figure({ position }: { position: THREE.Vector3; facing?: number 
 
   return (
     <group position={position}>
-      <group ref={group}>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0.02]} material={shadow} renderOrder={1}>
-          <planeGeometry args={[size.w * 2, size.w * 0.75]} />
+      {front && (
+        // under and behind the feet only: the room's lights are in front of the plinth
+        <mesh rotation={[-Math.PI / 2, 0, -FIGURE_FACING]} position={[Math.sin(FIGURE_FACING) * -0.28, 0.003, Math.cos(FIGURE_FACING) * -0.28]} material={cast} renderOrder={0}>
+          <planeGeometry args={[size.w * 1.3, 0.9]} />
         </mesh>
+      )}
+      <group ref={group}>
+        {front && (
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0.02]} material={shadow} renderOrder={1}>
+            <planeGeometry args={[size.w * 2, size.w * 0.75]} />
+          </mesh>
+        )}
         {front && (
           <mesh
             geometry={geo}

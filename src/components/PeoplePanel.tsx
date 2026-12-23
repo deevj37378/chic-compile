@@ -8,6 +8,7 @@ import { preupload } from "@/lib/tryon/client";
 import { setApp, useApp } from "@/lib/app/state";
 import { clearOutfit } from "@/lib/app/outfit";
 import { CloseButton, Sheet } from "./ui/Sheet";
+import { FigurePreview } from "./FigurePreview";
 
 const PHOTO_CONSENT = 1;
 
@@ -63,11 +64,8 @@ export function PeoplePanel({ open, onClose }: { open: boolean; onClose: () => v
         setResult({ person, issues: check.issues, passed: check.passed, blocking: true });
         return;
       }
+      // not saved yet: the visitor first sees "This is how you'll look"
       setResult({ person, issues: check.issues, passed: check.passed, blocking: check.blocking });
-      if (!check.blocking) {
-        await savePerson(person);
-        await choose(person);
-      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "That photo could not be used.");
     } finally {
@@ -172,6 +170,7 @@ export function PeoplePanel({ open, onClose }: { open: boolean; onClose: () => v
         >
           <p className="dz-title">Add a full-length photo of you</p>
           <p className="dz-sub">Stand facing the camera in good light, head to feet in the frame, arms slightly away from your body. Plain clothes and a plain background work best.</p>
+          <PhotoGuide />
           <div className="row">
             <button className="btn btn-primary" onClick={() => pick.current?.click()} disabled={!!busy}>
               Choose a photo
@@ -209,17 +208,26 @@ export function PeoplePanel({ open, onClose }: { open: boolean; onClose: () => v
             </ul>
           )}
           {result.passed.length > 0 && <p className="muted small">Passed: {result.passed.join(" · ")}</p>}
-          {!result.blocking && result.issues.length > 0 && !people.some((p) => p.id === result.person.id) && (
+          {result.blocking && (
             <div className="row">
-              <button className="btn btn-primary" onClick={useAnyway}>
-                Use it anyway
-              </button>
-              <button className="btn" onClick={() => setResult(null)}>
-                Try another photo
+              <button className="btn btn-primary" onClick={() => (setResult(null), pick.current?.click())}>
+                Choose another photo
               </button>
             </div>
           )}
         </section>
+      )}
+      {result && !result.blocking && !people.some((p) => p.id === result.person.id) && (
+        <FigurePreview
+          hash={result.person.hash}
+          prepared={result.person.prepared}
+          canUse
+          onUse={useAnyway}
+          onRetake={() => {
+            setResult(null);
+            setCamera(false);
+          }}
+        />
       )}
 
       <section className="saved">
@@ -363,5 +371,34 @@ function CameraCapture({ onPhoto, onCancel }: { onPhoto: (b: Blob) => void; onCa
         </button>
       </div>
     </section>
+  );
+}
+
+const GUIDE = [
+  { src: "/guide/good.webp", ok: true, label: "Head to feet, plain light wall, hands free" },
+  { src: "/guide/busy.webp", ok: false, label: "Busy room behind you" },
+  { src: "/guide/holding.webp", ok: false, label: "Holding something" },
+  { src: "/guide/dark.webp", ok: false, label: "Dark doorway behind you" },
+  { src: "/guide/cropped.webp", ok: false, label: "Feet cut off" },
+];
+
+/** Good and bad examples (AI-generated people, not real photos). */
+function PhotoGuide() {
+  return (
+    <details className="photo-guide">
+      <summary>How to take a good photo</summary>
+      <ul>
+        {GUIDE.map((g) => (
+          <li key={g.src} className={g.ok ? "is-ok" : "is-bad"}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={g.src} alt="" width={120} height={200} loading="lazy" />
+            <span>
+              <strong>{g.ok ? "Do" : "Avoid"}</strong> {g.label}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="muted small">Example people are AI-generated. Daylight from a window in front of you gives the truest colours. On a phone, use the camera with the timer and prop the phone at waist height about 2.5 m away.</p>
+    </details>
   );
 }
