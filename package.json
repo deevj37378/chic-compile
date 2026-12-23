@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "tsc --noEmit",
     "rooms": "/Applications/Blender.app/Contents/MacOS/Blender -b -P blender/build_rooms.py -- --samples 768 --res 2048",
-    "shots": "node scripts/screenshots.mjs"
+    "shots": "node scripts/screenshots.mjs",
+    "test:scroll": "node scripts/test-scroll.mjs"
   },
   "dependencies": {
     "@react-three/fiber": "^9.8.2",

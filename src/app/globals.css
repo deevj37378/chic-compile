@@ -32,7 +32,6 @@ html::-webkit-scrollbar {
 
 .experience {
   --p: 0;
-  --card: 0;
   --hero: 1;
   position: relative;
 }
@@ -182,9 +181,20 @@ html::-webkit-scrollbar {
   box-shadow: var(--shadow);
   backdrop-filter: blur(18px) saturate(1.3);
   -webkit-backdrop-filter: blur(18px) saturate(1.3);
-  opacity: var(--card);
-  transform: translateY(calc((1 - var(--card)) * 14px));
   z-index: 4;
+  /* the nearest room's card is always shown; it swaps at the halfway point */
+  animation: card-in 0.35s ease-out both;
+}
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    animation: none;
+  }
 }
 .card-index {
   margin: 0;

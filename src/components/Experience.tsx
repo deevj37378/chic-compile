@@ -12,21 +12,12 @@ const Scene = dynamic(() => import("./Scene"), { ssr: false });
 const LAST = STOPS.length - 1;
 const TICKS_BETWEEN = 4;
 
-/** Stop chosen by a dot or key press; overrides snapping until that scroll ends. */
+/** Stop chosen by a dot or key press, so repeated key presses step from it, not from where the glide is. */
 let aim: number | null = null;
 let aimTimer: ReturnType<typeof setTimeout> | undefined;
 const clearAim = () => {
   aim = null;
 };
-
-/** One gesture moves one room: snap in the direction of travel unless the scroll was tiny. */
-function snapProgress(v: number, direction: number) {
-  if (aim !== null) return aim / LAST;
-  const x = v * LAST;
-  const near = Math.round(x);
-  if (Math.abs(x - near) < 0.08) return near / LAST;
-  return (direction > 0 ? Math.ceil(x) : Math.floor(x)) / LAST;
-}
 
 export default function Experience() {
   const spacer = useRef<HTMLDivElement>(null);
@@ -44,10 +35,7 @@ export default function Experience() {
     const el = root.current!;
     const write = () => {
       setProgress(proxy.p);
-      const near = Math.round(proxy.p);
-      const off = Math.abs(proxy.p - near);
       el.style.setProperty("--p", (proxy.p / LAST).toFixed(4));
-      el.style.setProperty("--card", String(Math.max(0, 1 - off * 4.5)));
       el.style.setProperty("--hero", String(Math.max(0, 1 - proxy.p * 2.4)));
     };
     const tween = gsap.to(proxy, {
@@ -58,14 +46,8 @@ export default function Experience() {
         trigger: spacer.current,
         start: "top top",
         end: "bottom bottom",
-        scrub: reduced ? true : 1.4,
-        snap: {
-          // use the real position, not GSAP's velocity-projected value (it overshoots rooms)
-          snapTo: (v: number, self?: ScrollTrigger) => snapProgress(self?.progress ?? v, self?.direction ?? 1),
-          duration: reduced ? 0 : { min: 0.5, max: 1.4 },
-          delay: 0.12,
-          ease: "power1.inOut",
-        },
+        // short catch-up only: the camera follows the scrollbar and stops where it stops
+        scrub: reduced ? true : 0.3,
       },
     });
     write();
@@ -88,8 +70,8 @@ export default function Experience() {
       const t = e.target as HTMLElement;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
       let next = -1;
-      if (["ArrowDown", "ArrowRight", "PageDown", " "].includes(e.key)) next = Math.min(LAST, (aim ?? tour.stop) + 1);
-      if (["ArrowUp", "ArrowLeft", "PageUp"].includes(e.key)) next = Math.max(0, (aim ?? tour.stop) - 1);
+      if (["ArrowDown", "ArrowRight", "PageDown", " "].includes(e.key)) next = Math.min(LAST, aim !== null ? aim + 1 : Math.floor(tour.p + 0.02) + 1);
+      if (["ArrowUp", "ArrowLeft", "PageUp"].includes(e.key)) next = Math.max(0, aim !== null ? aim - 1 : Math.ceil(tour.p - 0.02) - 1);
       if (e.key === "Home") next = 0;
       if (e.key === "End") next = LAST;
       if (next < 0) return;
