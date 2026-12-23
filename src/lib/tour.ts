@@ -52,8 +52,6 @@ export const STOPS: Stop[] = [
 
 /** World anchors (three.js coordinates). */
 export const FIGURE_POS = new THREE.Vector3(11.2, 0.18, -3.0);
-/** The sample person in public/figures/ (made by scripts/make-figure.ts). */
-export const SAMPLE_FIGURE = "sample-woman";
 /** Where the Atelier stop looks from; the figure faces this point. */
 export const ATELIER_VIEW = new THREE.Vector3(7.95, 1.45, -2.55);
 export const FIGURE_FACING = Math.atan2(ATELIER_VIEW.x - FIGURE_POS.x, ATELIER_VIEW.z - FIGURE_POS.z);

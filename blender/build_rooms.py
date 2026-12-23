@@ -164,21 +164,76 @@ def mat_planks(name, a, b, plank=0.18, length=1.4, axis="x"):
     return m
 
 
+PH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "polyhaven")
+
+
+def _srgb_to_lin(c):
+    return ((c + 0.055) / 1.055) ** 2.4 if c > 0.04045 else c / 12.92
+
+
+def mat_pbr(name, asset, tile=2.0, tint=None, bump=0.25):
+    """Poly Haven CC0 scan, box-projected in world space (the room meshes have no UVs),
+    optionally re-coloured so its average equals `tint` (linear RGB) while keeping its detail."""
+    if name in MATS:
+        return MATS[name]
+    m, nt, bsdf = _principled(name)
+    geo = nt.nodes.new("ShaderNodeNewGeometry")
+    mp = nt.nodes.new("ShaderNodeMapping")
+    mp.inputs["Scale"].default_value = (1 / tile, 1 / tile, 1 / tile)
+    nt.links.new(geo.outputs["Position"], mp.inputs["Vector"])
+
+    def tex(kind, cs):
+        n = nt.nodes.new("ShaderNodeTexImage")
+        n.image = bpy.data.images.load(os.path.join(PH, asset, kind + ".jpg"), check_existing=True)
+        n.image.colorspace_settings.name = cs
+        n.projection = "BOX"
+        n.projection_blend = 0.3
+        nt.links.new(mp.outputs["Vector"], n.inputs["Vector"])
+        return n
+
+    d = tex("diff", "sRGB")
+    col = d.outputs["Color"]
+    if tint:
+        px = np.empty(d.image.size[0] * d.image.size[1] * 4, np.float32)
+        d.image.pixels.foreach_get(px)
+        mean = px.reshape(-1, 4)[:, :3].mean(0)
+        gain = [t / max(_srgb_to_lin(float(c)), 1e-3) for t, c in zip(tint, mean)]
+        mix = nt.nodes.new("ShaderNodeMix")
+        mix.data_type = "RGBA"
+        mix.blend_type = "MULTIPLY"
+        mix.inputs["Factor"].default_value = 1.0
+        mix.inputs["B"].default_value = (*gain, 1)
+        nt.links.new(col, mix.inputs["A"])
+        col = mix.outputs["Result"]
+    nt.links.new(col, bsdf.inputs["Base Color"])
+    r = tex("rough", "Non-Color")
+    nt.links.new(r.outputs["Color"], bsdf.inputs["Roughness"])
+    if bump:
+        b = nt.nodes.new("ShaderNodeBump")
+        b.inputs["Strength"].default_value = bump
+        b.inputs["Distance"].default_value = 0.002
+        nt.links.new(d.outputs["Color"], b.inputs["Height"])
+        nt.links.new(b.outputs["Normal"], bsdf.inputs["Normal"])
+    MATS[name] = m
+    return m
+
+
 # palette (linear-ish values; Blender treats colour sockets as linear)
 EXT = mat("ext_white", (0.80, 0.78, 0.75), 0.9)
 CAPM = mat("cap", (0.9, 0.9, 0.9))
 CEILM = mat("ceiling", (0.86, 0.84, 0.80), 0.9)
 EMITM = mat("emit", (1, 0.8, 0.5))
-CLOSET_WALL = mat("closet_wall", (0.84, 0.80, 0.73), 0.9)  # warm limewash
-ATELIER_WALL = mat("atelier_wall", (0.70, 0.71, 0.62), 0.9)  # pale sage
-LOOK_WALL = mat_noise("look_wall", (0.80, 0.79, 0.76), (0.84, 0.83, 0.80), scale=2, detail=3)  # gallery white plaster
-OAK = mat_planks("oak", (0.48, 0.31, 0.18), (0.30, 0.18, 0.09))
+CLOSET_WALL = mat_pbr("closet_wall", "painted_plaster_wall", 2.5, tint=(0.72, 0.66, 0.57), bump=0.12)  # warm limewash
+ATELIER_WALL = mat_pbr("atelier_wall", "painted_plaster_wall", 2.5, tint=(0.60, 0.61, 0.52), bump=0.12)  # pale sage
+LOOK_WALL = mat_pbr("look_wall", "painted_plaster_wall", 2.5, tint=(0.74, 0.73, 0.70), bump=0.12)  # gallery white plaster
+OAK = mat_pbr("oak", "oak_wood_planks", 2.4, bump=0.3)
+PARQUET = mat_pbr("parquet", "herringbone_parquet", 1.6, bump=0.3)
 TERRAZZO = mat_noise("terrazzo", (0.74, 0.72, 0.68), (0.52, 0.48, 0.42), scale=14, detail=1, kind="speck")
 BRASS = mat("brass", (0.62, 0.42, 0.14), 0.35)
 BRONZE = mat("bronze", (0.10, 0.08, 0.06), 0.5)
 WALNUT = mat("walnut", (0.22, 0.12, 0.06), 0.5)
 LINEN = mat("linen", (0.78, 0.74, 0.66), 0.9)
-RUG = mat_noise("rug", (0.55, 0.36, 0.26), (0.70, 0.55, 0.42), scale=14, detail=2)
+RUG = mat_pbr("rug", "rough_linen", 0.8, tint=(0.46, 0.33, 0.24), bump=0.4)
 PLASTER = mat("plaster", (0.86, 0.84, 0.80), 0.9)
 LEAF = mat("leaf", (0.06, 0.20, 0.06), 0.7)
 MIRROR = mat("mirror", (0.55, 0.60, 0.62), 0.1)
@@ -387,7 +442,53 @@ def rail(room, x0, y0, x1, y1, z, m=BRASS):
         cyl(room, (px, py, 0), 0.12, 0.02, m)
 
 
+PROPS = []  # live models placed in the browser (see public/rooms/props.json)
+
+
+def ph_model(room, asset, x, y, rot=0.0, height=None, live=False):
+    """Import a Poly Haven CC0 glTF model, stand it on the floor at (x, y), rotate about z."""
+    before = set(bpy.data.objects)
+    path = [f for f in os.listdir(os.path.join(PH, asset)) if f.endswith(".gltf")][0]
+    bpy.ops.import_scene.gltf(filepath=os.path.join(PH, asset, path))
+    new = [o for o in bpy.data.objects if o not in before]
+    meshes = [o for o in new if o.type == "MESH"]
+    for o in meshes:
+        # textures keep reading the model's own UVs after the bake unwrap adds another layer
+        uv = o.data.uv_layers[0].name if o.data.uv_layers else None
+        for m in o.data.materials:
+            if not m or not m.use_nodes or not uv:
+                continue
+            for n in list(m.node_tree.nodes):
+                if n.type == "TEX_IMAGE" and not n.inputs["Vector"].is_linked:
+                    u = m.node_tree.nodes.new("ShaderNodeUVMap")
+                    u.uv_map = uv
+                    m.node_tree.links.new(u.outputs["UV"], n.inputs["Vector"])
+        mw = o.matrix_world.copy()
+        o.parent = None
+        o.data.transform(mw)
+        o.matrix_world = Matrix.Identity(4)
+    for o in new:
+        if o.type != "MESH":
+            bpy.data.objects.remove(o)
+    zmin = min(min((v.co.z for v in o.data.vertices), default=0) for o in meshes)
+    zmax = max(max((v.co.z for v in o.data.vertices), default=0) for o in meshes)
+    k = (height / (zmax - zmin)) if height else 1.0
+    M = Matrix.Translation((x, y, 0)) @ Matrix.Rotation(rot, 4, "Z") @ Matrix.Scale(k, 4) @ Matrix.Translation((0, 0, -zmin))
+    for o in meshes:
+        o.data.transform(M)
+        # live models (with see-through leaves) only cast shadows into the bake
+        (bake_only if live else parts[room]).append(o)
+    if live:
+        PROPS.append({"asset": asset, "room": room, "x": x, "y": y, "rot": rot, "scale": k, "zmin": zmin})
+    return meshes
+
+
 def plant(room, x, y, h=1.3):
+    """Real CC0 potted plants: the tall one for h >= 1.2 m, the bushy one below."""
+    ph_model(room, "potted_plant_01" if h >= 1.2 else "potted_plant_02", x, y, rot=(x * 7 + y * 3) % 6.28, height=h + 0.1, live=True)
+
+
+def plant_procedural(room, x, y, h=1.3):
     cyl(room, (x, y, 0), 0.2, 0.36, mat("pot", (0.55, 0.32, 0.20)), r2=0.16)
     for k in range(9):
         a = k * 2.4
@@ -405,7 +506,7 @@ def plant(room, x, y, h=1.3):
 # floors
 floor_slab("closet", 0, 0, 7, 6, OAK)
 floor_slab("atelier", 7, 0, 14, 6, TERRAZZO)
-floor_slab("lookbook", 5, 6, 15, 14.5, OAK)
+floor_slab("lookbook", 5, 6, 15, 14.5, PARQUET)
 
 # walls (sides: a = left of direction a->b)
 wall("closet", (0, 0), (7, 0), CLOSET_WALL, EXT, [(0.7, 4.5, 0.45, 2.75)])
@@ -495,9 +596,8 @@ box(R, (9.6, 4.73, 0.6), (0.6, 0.01, 0.55), mat("bolt0", (0.62, 0.05, 0.22)))
 # sketch wall: pinned cards
 for i in range(6):
     box(R, (7.1 + 0.02, 0.9 + i * 0.32, 1.6 + 0.2 * (i % 2)), (0.01, 0.24, 0.32), mat("paper", (0.88, 0.86, 0.80)))
-# armchair
-box(R, (8.0, 1.0, 0.22), (0.8, 0.8, 0.44), LINEN)
-box(R, (7.7, 1.0, 0.6), (0.2, 0.8, 0.5), LINEN)
+# armchair (Poly Haven CC0), angled towards the plinth
+ph_model(R, "modern_arm_chair_01", 8.0, 1.05, rot=math.radians(-60))
 plant(R, 13.5, 0.6, 1.6)
 plant(R, 7.5, 5.5, 1.0)
 # spot rig above the figure (emitters)
@@ -666,6 +766,10 @@ def unwrap(ob):
     bmesh.ops.delete(bm, geom=hidden, context="FACES")
     bm.to_mesh(ob.data)
     bm.free()
+    # a separate UV layer for the bake; imported models keep theirs for their textures
+    me = ob.data
+    bake_uv = me.uv_layers.new(name="bake")
+    me.uv_layers.active = bake_uv
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.0, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
@@ -768,6 +872,9 @@ for room in ROOMS:
         with open(os.path.join(OUT, "meta.json"), "w") as fh:
             json.dump({"groundOpen": float(np.percentile(lum, 90))}, fh)
     save_png_webp(out, os.path.join(OUT, room + "_light_lo.webp"), "Non-Color", 512, 85)
+    # only the bake UVs go to the web
+    for uv in [u for u in main.data.uv_layers if u.name != "bake"]:
+        main.data.uv_layers.remove(uv)
     A = pixels(albedo)
     save_png_webp(A, os.path.join(OUT, room + "_albedo.webp"), "sRGB", res, 88)
     save_png_webp(A, os.path.join(OUT, room + "_albedo_lo.webp"), "sRGB", 512, 80)
@@ -820,4 +927,8 @@ for room in ROOMS:
         export_apply=True,
     )
     print("exported", path, os.path.getsize(path) // 1024, "KB")
+import json as _json
+
+with open(os.path.join(OUT, "props.json"), "w") as fh:
+    _json.dump(PROPS, fh, indent=1)
 print("done")

@@ -152,6 +152,13 @@ export function LookbookPanel({ open, onClose }: { open: boolean; onClose: () =>
             </button>
           </div>
           {wx && <p className="muted small">{wx}</p>}
+          <p className="muted small">
+            Weather data by{" "}
+            <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
+              Open-Meteo.com
+            </a>{" "}
+            (CC BY 4.0)
+          </p>
           <ol className="week">
             {week.map((d) => {
               const p = plans.find((x) => x.date === d);

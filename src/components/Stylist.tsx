@@ -167,7 +167,13 @@ export function Stylist() {
             <header className="stylist-head">
               <div>
                 <p className="card-index">Stylist & designer</p>
-                <p className="stylist-sub">They can see the room and act in it. Replies are AI-generated.</p>
+                <p className="stylist-sub">
+                  They can see the room and act in it. Replies are AI-generated. Weather by{" "}
+                  <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
+                    Open-Meteo
+                  </a>
+                  .
+                </p>
               </div>
               <button className="icon-btn" aria-label="Minimise the stylist" onClick={() => setApp({ stylistOpen: false })}>
                 <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">

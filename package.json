@@ -11,14 +11,13 @@
     "shots": "node scripts/screenshots.mjs",
     "test:scroll": "node scripts/test-scroll.mjs",
     "test:closet": "node scripts/test-closet.mjs",
-    "test": "node --test test/unit/*.test.ts",
+    "test": "node --conditions=react-server --import ./test/register.mjs --test test/unit/*.test.ts",
     "e2e": "node scripts/e2e-journey.mjs http://localhost:3200"
   },
   "dependencies": {
     "@gradio/client": "^2.9.0",
     "@huggingface/transformers": "^4.3.2",
     "@react-three/fiber": "^9.8.2",
-    "@sparkjsdev/spark": "^2.4.0",
     "clothsy-ai": "^0.1.1",
     "gsap": "^3.15.1",
     "next": "^16.5.3",

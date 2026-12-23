@@ -10,13 +10,14 @@ export const json = (body: unknown, status = 200, headers: Record<string, string
   Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
 
 export class HttpError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-    public code?: string,
-    public extra?: Record<string, unknown>,
-  ) {
+  status: number;
+  code?: string;
+  extra?: Record<string, unknown>;
+  constructor(status: number, message: string, code?: string, extra?: Record<string, unknown>) {
     super(message);
+    this.status = status;
+    this.code = code;
+    this.extra = extra;
   }
 }
 
