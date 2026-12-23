@@ -1,28 +1,28 @@
 {
  "files": {
-  "atelier.glb": "h/atelier.bedc1033b4b6.glb",
-  "atelier_albedo.webp": "h/atelier_albedo.a98bfc363044.webp",
-  "atelier_albedo_lo.webp": "h/atelier_albedo_lo.6c0148976e35.webp",
-  "atelier_light.webp": "h/atelier_light.34a366b3f35d.webp",
-  "atelier_light_lo.webp": "h/atelier_light_lo.d81e88756c62.webp",
-  "closet.glb": "h/closet.05bc8e9c328b.glb",
-  "closet_albedo.webp": "h/closet_albedo.e37718fea1fd.webp",
-  "closet_albedo_lo.webp": "h/closet_albedo_lo.8fb48ece3d34.webp",
-  "closet_light.webp": "h/closet_light.ee1e9b7e7434.webp",
-  "closet_light_lo.webp": "h/closet_light_lo.94794896321b.webp",
+  "atelier.glb": "h/atelier.4c066fbda067.glb",
+  "atelier_albedo.webp": "h/atelier_albedo.d74827a3caf6.webp",
+  "atelier_albedo_lo.webp": "h/atelier_albedo_lo.25883daf281f.webp",
+  "atelier_light.webp": "h/atelier_light.047877bf678a.webp",
+  "atelier_light_lo.webp": "h/atelier_light_lo.637527273457.webp",
+  "closet.glb": "h/closet.fed96f47a866.glb",
+  "closet_albedo.webp": "h/closet_albedo.c7e2fb74d829.webp",
+  "closet_albedo_lo.webp": "h/closet_albedo_lo.155d12e17f85.webp",
+  "closet_light.webp": "h/closet_light.4958ad70a933.webp",
+  "closet_light_lo.webp": "h/closet_light_lo.789048328f7a.webp",
   "ground.glb": "h/ground.d2db537e15f7.glb",
   "ground_albedo.webp": "h/ground_albedo.5792abc20e44.webp",
   "ground_albedo_lo.webp": "h/ground_albedo_lo.bc278617e249.webp",
-  "ground_light.webp": "h/ground_light.c5a3249a2235.webp",
-  "ground_light_lo.webp": "h/ground_light_lo.440d1a376621.webp",
+  "ground_light.webp": "h/ground_light.bda4765dd632.webp",
+  "ground_light_lo.webp": "h/ground_light_lo.448595b5cf94.webp",
   "lookbook.glb": "h/lookbook.eea9973faa98.glb",
-  "lookbook_albedo.webp": "h/lookbook_albedo.1172336bd84b.webp",
-  "lookbook_albedo_lo.webp": "h/lookbook_albedo_lo.2d4ff7356c67.webp",
-  "lookbook_light.webp": "h/lookbook_light.46af642b18a3.webp",
-  "lookbook_light_lo.webp": "h/lookbook_light_lo.65f2bddb793e.webp"
+  "lookbook_albedo.webp": "h/lookbook_albedo.09219078d037.webp",
+  "lookbook_albedo_lo.webp": "h/lookbook_albedo_lo.6b136eb42b88.webp",
+  "lookbook_light.webp": "h/lookbook_light.4f188cf2c1ae.webp",
+  "lookbook_light_lo.webp": "h/lookbook_light_lo.83cb7df61802.webp"
  },
  "meta": {
-  "groundOpen": 0.6386387944221497
+  "groundOpen": 1.3659191131591797
  },
  "props": [
   {

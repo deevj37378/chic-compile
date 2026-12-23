@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { deleteGarment, listGarments, onClosetChange, updateGarment } from "@/lib/closet/db";
-import { AVAILABILITY, AVAILABILITY_LABEL, FORMALITY, GARMENT_TYPES, SEASONS, TYPE_LABEL, type Availability, type Garment, type GarmentType } from "@/lib/closet/types";
-import { duplicates, SLOT_OF, today, wearStats } from "@/lib/outfits/rules";
+import { ACCESSORY_SECTIONS, AVAILABILITY, AVAILABILITY_LABEL, FORMALITY, GARMENT_TYPES, isAccessory, SEASONS, TYPE_LABEL, WARDROBE_SECTIONS, type Availability, type Garment, type GarmentType } from "@/lib/closet/types";
+import { combinations, duplicates, SLOT_OF, today, wearStats } from "@/lib/outfits/rules";
 import { markWorn, wearOutfit } from "@/lib/app/outfit";
 import { setApp } from "@/lib/app/state";
 import { AddClothes } from "./AddClothes";
@@ -11,15 +11,30 @@ import { Sheet } from "../ui/Sheet";
 import { askStylist } from "../ui/events";
 
 type View = { kind: "list" } | { kind: "add"; files?: File[] | null } | { kind: "detail"; id: string };
-const GROUPS = [
-  { id: "all", label: "All" },
-  { id: "top", label: "Tops" },
-  { id: "bottom", label: "Bottoms" },
-  { id: "onePiece", label: "Dresses & sets" },
-  { id: "outer", label: "Layers" },
-  { id: "shoes", label: "Shoes" },
-  { id: "extra", label: "Bags & more" },
-];
+/** A garment photo shown like a product shot: the cut-out on a soft studio background. */
+function GarmentCard({ g, thumb, onOpen }: { g: Garment; thumb?: string; onOpen: () => void }) {
+  const w = wearStats(g);
+  const st = g.status ?? "available";
+  return (
+    <li className="product">
+      <button className={`product-card ${st !== "available" ? "is-away" : ""}`} onClick={onOpen}>
+        <span className="product-img">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {thumb && <img src={thumb} alt="" loading="lazy" decoding="async" />}
+          {st !== "available" && <span className="product-flag">{AVAILABILITY_LABEL[st]}</span>}
+          {st === "available" && w.neglected && <span className="product-flag is-soft">Not worn lately</span>}
+          {g.needsPhoto && <span className="product-flag">Needs a new photo</span>}
+        </span>
+        <span className="product-name">{g.name}</span>
+        <span className="product-meta">
+          <span className="swatch" style={{ background: g.colourHex }} aria-hidden="true" />
+          {g.colour || TYPE_LABEL[g.type]}
+          {w.wears ? ` · worn ${w.wears}×` : ""}
+        </span>
+      </button>
+    </li>
+  );
+}
 
 function useThumbs(items: Garment[]) {
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
@@ -34,7 +49,7 @@ function useThumbs(items: Garment[]) {
   return thumbs;
 }
 
-export function ClosetPanel({ open, onClose, focusId, files, wishlist }: { open: boolean; onClose: () => void; focusId?: string | null; files?: File[] | null; wishlist?: boolean }) {
+export function ClosetPanel({ open, onClose, focusId, files, wishlist, accessories }: { open: boolean; onClose: () => void; focusId?: string | null; files?: File[] | null; wishlist?: boolean; accessories?: boolean }) {
   const [items, setItems] = useState<Garment[]>([]);
   const [view, setView] = useState<View>({ kind: "list" });
   const [q, setQ] = useState("");
@@ -56,16 +71,19 @@ export function ClosetPanel({ open, onClose, focusId, files, wishlist }: { open:
     else setView({ kind: "list" });
   }, [open, focusId, files, wishlist]);
 
-  const owned = items.filter((g) => !!g.wishlist === !!wishlist);
+  const sections = accessories ? ACCESSORY_SECTIONS : WARDROBE_SECTIONS;
+  const owned = items.filter((g) => !!g.wishlist === !!wishlist && (wishlist || isAccessory(g.type) === !!accessories));
+  useEffect(() => setGroup("all"), [accessories]);
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
+    const sec = sections.find((x) => x.id === group);
     return owned.filter((g) => {
-      if (group !== "all" && SLOT_OF[g.type] !== group) return false;
+      if (sec && !sec.types.includes(g.type)) return false;
       if (status !== "any" && (g.status ?? "available") !== status) return false;
       if (s && !`${g.name} ${g.colour} ${g.pattern} ${g.fabric} ${TYPE_LABEL[g.type]} ${g.brand ?? ""}`.toLowerCase().includes(s)) return false;
       return true;
     });
-  }, [owned, q, group, status]);
+  }, [owned, q, group, status, sections]);
   const dups = useMemo(() => duplicates(owned), [owned]);
 
   if (!open) return null;
@@ -75,8 +93,8 @@ export function ClosetPanel({ open, onClose, focusId, files, wishlist }: { open:
     <Sheet onClose={onClose} labelledBy={titleId} wide>
       <header className="sheet-head">
         <div>
-          <p className="card-index">{wishlist ? "Try before you buy" : "01 · The Closet"}</p>
-          <h2 id={titleId}>{view.kind === "add" ? (wishlist ? "Add something to try" : "Add clothes") : detail ? detail.name : wishlist ? "Thinking of buying" : "Your clothes"}</h2>
+          <p className="card-index">{wishlist ? "Not owned: trying" : "01 · The Closet"}</p>
+          <h2 id={titleId}>{view.kind === "add" ? (wishlist ? "Add something to try" : accessories ? "Add accessories" : "Add clothes") : detail ? detail.name : wishlist ? "Thinking of buying" : accessories ? "Your accessories" : "Your wardrobe"}</h2>
         </div>
         <div className="row tight">
           {view.kind !== "list" && (
@@ -101,7 +119,7 @@ export function ClosetPanel({ open, onClose, focusId, files, wishlist }: { open:
         <>
           <div className="closet-tools">
             <button className="btn btn-primary" onClick={() => setView({ kind: "add" })}>
-              {wishlist ? "Add a product photo" : "Add clothes"}
+              {wishlist ? "Add a product photo" : accessories ? "Add accessories" : "Add clothes"}
             </button>
             <label className="search">
               <span className="visually-hidden">Search</span>
@@ -116,9 +134,9 @@ export function ClosetPanel({ open, onClose, focusId, files, wishlist }: { open:
               ))}
             </select>
           </div>
-          <div className="chips" role="tablist" aria-label="Type">
-            {GROUPS.map((g) => (
-              <button key={g.id} role="tab" aria-selected={group === g.id} className={`chip ${group === g.id ? "is-on" : ""}`} onClick={() => setGroup(g.id)}>
+          <div className="chips" role="group" aria-label="Show">
+            {[{ id: "all", label: "All" }, ...sections.filter((sec) => owned.some((g) => sec.types.includes(g.type)))].map((g) => (
+              <button key={g.id} aria-pressed={group === g.id} className={`chip ${group === g.id ? "is-on" : ""}`} onClick={() => setGroup(g.id)}>
                 {g.label}
               </button>
             ))}
@@ -134,34 +152,34 @@ export function ClosetPanel({ open, onClose, focusId, files, wishlist }: { open:
               <p className="muted">
                 {wishlist
                   ? "Add a photo or screenshot of something you might buy, then try it on with your own clothes."
-                  : "Add photos of your clothes: one piece per photo gives the best try-ons. Everything stays in this browser."}
+                  : accessories
+                    ? "Add photos of your bags, belts, watches, jewellery, sunglasses, hats and scarves: one piece per photo, laid flat or held up on its own. Everyday glasses stay part of your own photo."
+                    : "Add photos of your clothes: one piece per photo gives the best try-ons. Everything stays in this browser."}
               </p>
             </div>
           ) : shown.length === 0 ? (
             <p className="muted">Nothing matches. Clear the search or filters.</p>
           ) : (
-            <ul className="garment-grid">
-              {shown.map((g) => {
-                const w = wearStats(g);
-                const st = g.status ?? "available";
+            <div className="product-sections">
+              {(wishlist ? [{ id: "all", label: "", types: owned.map((g) => g.type) }] : sections).map((sec) => {
+                const list = shown.filter((g) => sec.types.includes(g.type));
+                if (!list.length) return null;
                 return (
-                  <li key={g.id}>
-                    <button className={`garment-card ${st !== "available" ? "is-away" : ""}`} onClick={() => setView({ kind: "detail", id: g.id })}>
-                      <span className="garment-img checker">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        {thumbs[g.id] && <img src={thumbs[g.id]} alt="" />}
-                      </span>
-                      <span className="garment-name">{g.name}</span>
-                      <span className="garment-meta">
-                        <span className="swatch" style={{ background: g.colourHex }} aria-hidden="true" />
-                        {TYPE_LABEL[g.type]}
-                        {st !== "available" ? ` · ${AVAILABILITY_LABEL[st]}` : w.wears ? ` · worn ${w.wears}×` : ""}
-                      </span>
-                    </button>
-                  </li>
+                  <section key={sec.id} className="product-section" aria-label={sec.label || "Items"}>
+                    {sec.label && (
+                      <h3>
+                        {sec.label} <span className="count">{list.length}</span>
+                      </h3>
+                    )}
+                    <ul className="product-grid">
+                      {list.map((g) => (
+                        <GarmentCard key={g.id} g={g} thumb={thumbs[g.id]} onOpen={() => setView({ kind: "detail", id: g.id })} />
+                      ))}
+                    </ul>
+                  </section>
                 );
               })}
-            </ul>
+            </div>
           )}
         </>
       )}
@@ -224,6 +242,12 @@ function GarmentDetail({ g, thumb, all, onDeleted, onClose }: { g: Garment; thum
           )}
         </div>
 
+        {(g.needsPhoto || g.fromWorn || g.visibility === "partial") && (
+          <p className="note">
+            {g.needsPhoto ? "Needs a new photo: this picture is not just the piece itself." : g.fromWorn ? "This picture was cut from a photo of someone wearing it, so parts may be hidden." : "Only part of this piece shows."} Try-ons need a photo of the whole piece on its own: laid flat, hung up or held up.
+          </p>
+        )}
+        <ReplacePhoto g={g} />
         {similar.length > 0 && <p className="note">{g.wishlist ? "You already own something like this: " : "Looks like a duplicate of "}{similar.map((s) => s.name).join(", ")}.</p>}
 
         <dl className="stats">
@@ -354,11 +378,28 @@ function GarmentDetail({ g, thumb, all, onDeleted, onClose }: { g: Garment; thum
           )}
         </div>
         {g.wishlist && (
-          <div className="row">
-            <button className="btn" onClick={() => up({ wishlist: undefined, status: "available" })}>
-              I bought it: move to my closet
-            </button>
-          </div>
+          <>
+            <WorthIt g={g} all={all} />
+            <div className="row">
+              <button className="btn" onClick={() => up({ wishlist: undefined, status: "available" })}>
+                Bought it
+              </button>
+              <button
+                className="btn"
+                onClick={async () => {
+                  await deleteGarment(g.id);
+                  onDeleted();
+                }}
+              >
+                Remove
+              </button>
+              {g.shop && (
+                <a className="btn" href={g.shop.url} target="_blank" rel="noopener noreferrer">
+                  Open shop
+                </a>
+              )}
+            </div>
+          </>
         )}
         <div className="row danger-row">
           {confirmDel ? (
@@ -385,5 +426,67 @@ function GarmentDetail({ g, thumb, all, onDeleted, onClose }: { g: Garment; thum
         </div>
       </div>
     </div>
+  );
+}
+
+/** Replace a piece's picture with a photo of just that piece (never one with a person in it). */
+function ReplacePhoto({ g }: { g: Garment }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const replace = async (file: File) => {
+    setBusy(true);
+    setMsg("");
+    try {
+      const { loadPhoto, trimAlpha, toBlob } = await import("@/lib/closet/image");
+      const { cutOut } = await import("@/lib/closet/cutout");
+      const { personRegions } = await import("@/lib/figure/person");
+      const photo = await loadPhoto(file);
+      const r = await personRegions(photo.canvas).catch(() => ({ hasPerson: false as const }));
+      if (r.hasPerson) {
+        setMsg("This photo has a person in it. Use a photo of just the piece: laid flat, hung up or held up on its own.");
+        return;
+      }
+      const cut = await cutOut(photo.canvas).catch(() => null);
+      const canvas = cut?.confident ? cut.canvas : trimAlpha(photo.canvas, 1024).canvas;
+      const blob = (await toBlob(canvas, "image/webp", 0.9).catch(() => null)) ?? (await toBlob(canvas, "image/png"));
+      await updateGarment(g.id, { image: blob, width: canvas.width, height: canvas.height, cutout: !!cut?.confident, needsPhoto: undefined, fromWorn: undefined, visibility: "clear", hash: undefined, source: { file: photo.name, box: null } });
+      setMsg("Photo replaced.");
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "That photo could not be used.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="row">
+      <button className="btn btn-small" disabled={busy} onClick={() => input.current?.click()}>
+        {busy ? "Working…" : "Replace photo"}
+      </button>
+      <input ref={input} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && replace(e.target.files[0]), (e.target.value = ""))} />
+      {msg && (
+        <span className="small" role="status">
+          {msg}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** How many outfits a piece you might buy would make with what you own: an honest answer. */
+function WorthIt({ g, all }: { g: Garment; all: Garment[] }) {
+  const n = useMemo(() => {
+    const owned = all.filter((x) => !x.wishlist && (x.status ?? "available") === "available");
+    return combinations([...owned, g], { mustInclude: [g.id] }).length;
+  }, [g, all]);
+  return (
+    <p className="note">
+      {n === 0
+        ? "With what you own now, this makes no complete outfit. Not worth buying unless you also need what goes with it."
+        : n <= 2
+          ? `It makes ${n} outfit${n === 1 ? "" : "s"} with what you own. Only worth it if you love it.`
+          : `It makes ${n} outfits with what you own.`}
+      {g.shop ? ` ${g.shop.name}, ₹${g.shop.price.toLocaleString("en-IN")}.` : ""}
+    </p>
   );
 }

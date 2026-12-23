@@ -483,6 +483,25 @@ def ph_model(room, asset, x, y, rot=0.0, height=None, live=False):
     return meshes
 
 
+def curtain(room, x, y0, y1, h, m, folds=7, depth=0.05):
+    """A pleated linen curtain hanging along y at wall-offset x, from the floor to height h."""
+    bm = bmesh.new()
+    n = folds * 8
+    rows = []
+    for zi, z in enumerate((0.01, h)):
+        row = []
+        for i in range(n + 1):
+            t = i / n
+            y = y0 + (y1 - y0) * t
+            xx = x + depth * 0.5 * math.sin(t * folds * 2 * math.pi)
+            row.append(bm.verts.new((xx, y, z)))
+        rows.append(row)
+    for i in range(n):
+        bm.faces.new((rows[0][i], rows[0][i + 1], rows[1][i + 1], rows[1][i]))
+    bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=0.006)
+    return _obj_from_bm("curtain", bm, [m], room)
+
+
 def plant(room, x, y, h=1.3):
     """Real CC0 potted plants: the tall one for h >= 1.2 m, the bushy one below."""
     ph_model(room, "potted_plant_01" if h >= 1.2 else "potted_plant_02", x, y, rot=(x * 7 + y * 3) % 6.28, height=h + 0.1, live=True)
@@ -539,28 +558,36 @@ ceiling("lookbook", 5, 6, 15, 14.5)
 # ----------------------------------------------------------------------------
 R = "closet"
 box(R, (2.6, 2.8, 0.006), (3.2, 2.2, 0.012), RUG)
-# long rail along the north wall
-rail(R, 0.6, 5.45, 4.4, 5.45, 1.75)
-# island: low walnut drawers
+# island: low walnut drawers, nothing on top
 box(R, (3.1, 2.8, 0.42), (1.6, 0.7, 0.84), WALNUT)
 box(R, (3.1, 2.8, 0.86), (1.66, 0.76, 0.04), mat("marble", (0.85, 0.83, 0.80), 0.2))
-# open shelves on the west wall
-for k in range(4):
-    box(R, (0.28, 1.9, 0.5 + k * 0.45), (0.36, 1.6, 0.03), WALNUT)
-    for j in range(2):  # lidded storage boxes, not clothes
-        box(R, (0.28, 1.55 + j * 0.75, 0.515 + k * 0.45 + 0.11), (0.3, 0.5, 0.22), mat("box_linen", (0.70, 0.64, 0.55), 0.9))
-box(R, (0.28, 1.1, 1.2), (0.36, 0.03, 1.6), WALNUT)
-box(R, (0.28, 2.7, 1.2), (0.36, 0.03, 1.6), WALNUT)
-# full length mirror leaning on the west wall
-box(R, (0.22, 3.5, 1.0), (0.04, 0.7, 1.9), BRASS, rot_z=0.0)
-box(R, (0.25, 3.5, 1.0), (0.02, 0.62, 1.82), MIRROR)
 # ottoman + plant
 cyl(R, (2.0, 1.4, 0), 0.38, 0.42, mat("velvet", (0.10, 0.25, 0.24), 0.8))
 plant(R, 6.5, 0.6)
-# THE DIM CORNER (north-east, far from both windows): the visitor's unworn pieces hang here
-rail(R, 5.2, 5.5, 6.6, 5.5, 1.75, m=BRONZE)
-box(R, (6.4, 4.6, 0.22), (0.5, 0.45, 0.44), mat("box_kraft", (0.55, 0.42, 0.28)))
-box(R, (6.35, 4.62, 0.58), (0.42, 0.38, 0.28), mat("box_kraft", (0.55, 0.42, 0.28)), rot_z=0.2)
+# A built-in oak wardrobe along the north wall and a slimmer accessories cupboard in the
+# north-east corner. The carcasses are baked; the doors are live in the browser so they can
+# swing open (src/components/Wardrobe.tsx uses the same numbers).
+INTERIOR = mat_pbr("wardrobe_inside", "rough_linen", 0.5, tint=(0.80, 0.77, 0.71), bump=0.1)
+WARDROBES = [
+    # x0, x1, front y, depth, height
+    (0.30, 4.50, 5.30, 0.62, 2.55),
+    (5.15, 6.35, 5.46, 0.46, 2.25),
+]
+for wx0, wx1, wy, wd, wh in WARDROBES:
+    cx, cy = (wx0 + wx1) / 2, wy + wd / 2
+    w = wx1 - wx0
+    box(R, (wx0 + 0.015, cy, wh / 2), (0.03, wd, wh), OAK)  # sides
+    box(R, (wx1 - 0.015, cy, wh / 2), (0.03, wd, wh), OAK)
+    box(R, (cx, cy, wh - 0.015), (w, wd, 0.03), OAK)  # top
+    box(R, (cx, cy + 0.03, 0.05), (w - 0.06, wd - 0.06, 0.1), BRONZE)  # recessed plinth
+    box(R, (cx, cy, 0.11), (w - 0.06, wd, 0.02), OAK)  # floor of the wardrobe
+    box(R, (cx, wy + wd - 0.012, wh / 2), (w - 0.06, 0.02, wh - 0.06), INTERIOR)  # back
+    # inside: a shelf and a hanging rail
+    box(R, (cx, cy, wh - 0.33), (w - 0.06, wd - 0.04, 0.025), OAK)
+    tube(R, [(wx0 + 0.04, cy, wh - 0.42), (wx1 - 0.04, cy, wh - 0.42)], 0.012, BRASS)
+    n = max(1, round(w / 1.05))  # dividers about every metre
+    for k in range(1, n):
+        box(R, (wx0 + k * w / n, cy, wh / 2), (0.025, wd - 0.02, wh - 0.06), OAK)
 # pendant lamp (emitter) + cord
 tube(R, [(3.1, 2.8, H), (3.1, 2.8, 2.25)], 0.006, BRONZE, seg=4)
 lathe(R, (3.1, 2.8, 2.05), [(0.02, 0.22), (0.18, 0.18), (0.3, 0.0)], BRASS)
@@ -571,33 +598,30 @@ sphere(R, (3.1, 2.8, 2.05), 0.07, EMITM, kind="emit")
 # ----------------------------------------------------------------------------
 R = "atelier"
 FIG = (11.2, 3.0)
-for dy, h in ((-1.45, 0.12), (0.0, 0.18), (1.45, 0.12)):
-    cyl(R, (FIG[0], FIG[1] + dy, 0), 0.62, h, mat("plinth", (0.84, 0.82, 0.78), 0.4), seg=48)
-    cyl(R, (FIG[0], FIG[1] + dy, h - 0.035), 0.628, 0.02, BRASS, seg=48)  # thin brass band
-# dress forms on the side plinths
-for dy in (-1.45, 1.45):
-    cx, cy = FIG[0], FIG[1] + dy
-    tube(R, [(cx, cy, 0.12), (cx, cy, 1.0)], 0.015, BRASS)
-    lathe(R, (cx, cy, 1.0), [(0.0, 0.0), (0.17, 0.02), (0.16, 0.2), (0.13, 0.32), (0.16, 0.48), (0.17, 0.56), (0.12, 0.64), (0.05, 0.68), (0.03, 0.74), (0.0, 0.75)], DRESSFORM)
-# three-panel mirror behind the figure
+# one plinth for the visitor, on a soft rug
+box(R, (FIG[0], FIG[1], 0.006), (3.6, 2.8, 0.012), mat_pbr("rug_atelier", "rough_linen", 0.35, tint=(0.50, 0.45, 0.38), bump=0.6))
+cyl(R, (FIG[0], FIG[1], 0.012), 0.62, 0.17, mat("plinth", (0.84, 0.82, 0.78), 0.4), seg=64)
+cyl(R, (FIG[0], FIG[1], 0.145), 0.628, 0.02, BRASS, seg=64)  # thin brass band
+# three-panel folding screen behind the figure: oak frames, linen panels (no mirror behind the
+# person: it would have to show their back, which we do not have)
+SCREEN = mat_pbr("screen_linen", "rough_linen", 0.6, tint=(0.80, 0.77, 0.71), bump=0.2)
 for k, a in ((-1, 0.35), (0, 0.0), (1, -0.35)):
     cx = 13.55 + (0.06 if k else 0)
     cy = FIG[1] + k * 0.72
-    box(R, (cx, cy, 1.1), (0.05, 0.7, 2.0), BRASS, rot_z=a)
-    box(R, (cx - 0.03, cy, 1.1), (0.02, 0.62, 1.9), MIRROR, rot_z=a)
+    box(R, (cx, cy, 0.92), (0.045, 0.7, 1.84), OAK, rot_z=a)
+    box(R, (cx - 0.026, cy, 0.96), (0.01, 0.6, 1.66), SCREEN, rot_z=a)
+# (no curtains: thin cloth bakes as dark smudges at lightmap resolution)
 # cutting table with fabric bolts
 box(R, (8.9, 5.2, 0.88), (2.2, 0.9, 0.06), WALNUT)
 for px, py in ((7.9, 4.85), (9.9, 4.85), (7.9, 5.55), (9.9, 5.55)):
     box(R, (px, py, 0.43), (0.06, 0.06, 0.86), WALNUT)
-for i, c in enumerate([(0.62, 0.05, 0.22), (0.85, 0.65, 0.20), (0.08, 0.30, 0.30), (0.88, 0.86, 0.80)]):
-    o = tube(R, [(8.2 + i * 0.4, 4.95, 0.96), (8.2 + i * 0.4, 5.45, 0.96)], 0.07, mat("bolt%d" % i, c), seg=12)
-# drape of fabric over table edge
-box(R, (9.6, 4.73, 0.6), (0.6, 0.01, 0.55), mat("bolt0", (0.62, 0.05, 0.22)))
+for i, c in enumerate([(0.70, 0.64, 0.55), (0.48, 0.50, 0.50), (0.30, 0.33, 0.38), (0.82, 0.80, 0.75)]):  # oat, stone, slate, ivory
+    o = tube(R, [(8.2 + i * 0.4, 4.95, 0.96), (8.2 + i * 0.4, 5.45, 0.96)], 0.07, mat_pbr("bolt%d" % i, "rough_linen", 0.3, tint=c, bump=0.3), seg=16)
 # sketch wall: pinned cards
 for i in range(6):
     box(R, (7.1 + 0.02, 0.9 + i * 0.32, 1.6 + 0.2 * (i % 2)), (0.01, 0.24, 0.32), mat("paper", (0.88, 0.86, 0.80)))
 # armchair (Poly Haven CC0), angled towards the plinth
-ph_model(R, "modern_arm_chair_01", 8.0, 1.05, rot=math.radians(-60))
+ph_model(R, "modern_arm_chair_01", 12.85, 5.15, rot=-0.68)
 plant(R, 13.5, 0.6, 1.6)
 plant(R, 7.5, 5.5, 1.0)
 # spot rig above the figure (emitters)
@@ -652,8 +676,8 @@ world = bpy.data.worlds.new("sky")
 scene.world = world
 world.use_nodes = True
 bg = world.node_tree.nodes["Background"]
-bg.inputs["Color"].default_value = (0.42, 0.50, 0.70, 1)
-bg.inputs["Strength"].default_value = 0.65
+bg.inputs["Color"].default_value = (0.62, 0.72, 0.92, 1)
+bg.inputs["Strength"].default_value = 0.9
 
 
 def add_light(kind, name, loc, energy, color, size=None, rot=None, angle=None):
@@ -675,24 +699,24 @@ def add_light(kind, name, loc, energy, color, size=None, rot=None, angle=None):
     return ob
 
 
-# sun: travelling toward north-east, 13 degrees above the horizon
-el = math.radians(13)
+# sun: soft late-morning daylight from the south-west, 34 degrees up, near-neutral colour
+el = math.radians(34)
 d = Vector((0.85, 0.55, 0)).normalized()
 d = Vector((d.x * math.cos(el), d.y * math.cos(el), -math.sin(el)))
-sun = add_light("SUN", "sun", (0, 0, 10), 7.0, (1.0, 0.52, 0.26), angle=math.radians(1.5))
+sun = add_light("SUN", "sun", (0, 0, 10), 4.2, (1.0, 0.95, 0.88), angle=math.radians(2.5))
 sun.rotation_euler = (-d).to_track_quat("Z", "Y").to_euler()
 
-# warm lamps (2700K-ish)
-WARM = (1.0, 0.70, 0.42)
+# interior lamps: warm white (about 3500K), gentle
+WARM = (1.0, 0.86, 0.72)
 add_light("POINT", "closet_pendant", (3.1, 2.8, 2.0), 90, WARM).data.shadow_soft_size = 0.15
-add_light("AREA", "closet_corner", (5.9, 5.0, 2.9), 25, (1.0, 0.75, 0.5), size=0.6)  # faint, keeps the dim corner readable
+add_light("AREA", "closet_corner", (5.9, 5.0, 2.9), 25, WARM, size=0.6)  # faint, keeps the dim corner readable
 for dy in (-1.45, 0.0, 1.45):
     add_light("SPOT", "spot%.1f" % dy, (FIG[0] - 0.4, FIG[1] + dy, 2.5), 120 if dy == 0 else 70, WARM,
               rot=Euler((math.radians(15), 0, math.radians(-90))))
-add_light("AREA", "atelier_fill", (10.5, 3.0, 2.95), 120, (1.0, 0.82, 0.62), size=2.5)
+add_light("AREA", "atelier_fill", (10.5, 3.0, 2.95), 120, (1.0, 0.92, 0.84), size=2.5)
 # lookbook: soft gallery wash on the frame wall and a warm ceiling fill
-add_light("AREA", "gallery_wash", (11.5, 13.2, 2.9), 160, (1.0, 0.86, 0.70), size=3.5, rot=Euler((math.radians(-35), 0, 0)))
-add_light("AREA", "lookbook_fill", (9.5, 9.5, 2.95), 110, (1.0, 0.82, 0.62), size=3.0)
+add_light("AREA", "gallery_wash", (11.5, 13.2, 2.9), 160, (1.0, 0.92, 0.84), size=3.5, rot=Euler((math.radians(-35), 0, 0)))
+add_light("AREA", "lookbook_fill", (9.5, 9.5, 2.95), 110, (1.0, 0.92, 0.84), size=3.0)
 
 # ----------------------------------------------------------------------------
 # render settings
@@ -714,6 +738,65 @@ scene.cycles.max_bounces = 6
 scene.cycles.diffuse_bounces = 4
 scene.render.bake.margin = 12
 
+
+# ----------------------------------------------------------------------------
+# RENDER MODE: finished frames along the site's camera path (section 8 test)
+#   Blender -b -P blender/build_rooms.py -- --render cams.json --out dir [--rw 1440 --rh 900 --rsamples 256 --first 0 --last 999]
+# ----------------------------------------------------------------------------
+RENDER = arg("--render", "")
+if RENDER:
+    import json
+
+    cams = json.load(open(RENDER))["frames"]
+    outdir = arg("--out", os.path.join(ROOT, "private", "render", "frames"))
+    os.makedirs(outdir, exist_ok=True)
+    EMITM.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = (1, 0.88, 0.75, 1)
+    EMITM.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 6
+    MIRROR.node_tree.nodes["Principled BSDF"].inputs["Metallic"].default_value = 1.0
+    MIRROR.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.02
+    MIRROR.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.9, 0.92, 0.92, 1)
+    for room in ROOMS:
+        for o in caps[room]:
+            o.hide_render = True
+    # the live plants are real geometry here
+    scene.render.resolution_x = arg("--rw", 1440)
+    scene.render.resolution_y = arg("--rh", 900)
+    scene.render.resolution_percentage = 100
+    scene.cycles.samples = arg("--rsamples", 256)
+    scene.cycles.use_adaptive_sampling = True
+    scene.cycles.adaptive_threshold = 0.015
+    scene.cycles.use_denoising = True
+    scene.cycles.denoiser = "OPENIMAGEDENOISE"
+    scene.cycles.max_bounces = 8
+    scene.cycles.diffuse_bounces = 4
+    scene.cycles.glossy_bounces = 4
+    scene.cycles.transmission_bounces = 6
+    scene.view_settings.view_transform = "AgX"
+    scene.view_settings.look = "AgX - Medium High Contrast" if "AgX - Medium High Contrast" in [i.identifier for i in scene.view_settings.bl_rna.properties["look"].enum_items] else "None"
+    scene.view_settings.exposure = arg("--exposure", 0.3)
+    scene.render.image_settings.file_format = "JPEG"
+    scene.render.image_settings.quality = 90
+    cd = bpy.data.cameras.new("cam")
+    cd.sensor_fit = "VERTICAL"
+    cd.clip_start = 0.05
+    cam = bpy.data.objects.new("cam", cd)
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    first, last = arg("--first", 0), arg("--last", 99999)
+    for i, f in enumerate(cams):
+        if i < first or i > last:
+            continue
+        path = os.path.join(outdir, "f%03d.jpg" % i)
+        if os.path.exists(path):
+            continue
+        cd.angle = math.radians(f["fov"])
+        cam.location = Vector(f["pos"])
+        cam.rotation_euler = (Vector(f["look"]) - Vector(f["pos"])).to_track_quat("-Z", "Y").to_euler()
+        t0 = time.time()
+        scene.render.filepath = path
+        bpy.ops.render.render(write_still=True)
+        print("frame %d rendered in %.1fs" % (i, time.time() - t0), flush=True)
+    sys.exit(0)
 
 # ----------------------------------------------------------------------------
 # join, unwrap, bake, export
@@ -846,7 +929,7 @@ for room in ROOMS:
     main["room"] = room
 
 # emitter material actually emits during the bake
-EMITM.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = (1, 0.72, 0.42, 1)
+EMITM.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = (1, 0.88, 0.75, 1)
 EMITM.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 6
 
 for room in ROOMS:
@@ -931,4 +1014,8 @@ import json as _json
 
 with open(os.path.join(OUT, "props.json"), "w") as fh:
     _json.dump(PROPS, fh, indent=1)
+# content-hashed names + manifest, so browsers never mix old and new files
+import subprocess
+
+subprocess.run(["node", os.path.join(ROOT, "scripts", "rooms-manifest.mjs")], cwd=ROOT, check=False)
 print("done")

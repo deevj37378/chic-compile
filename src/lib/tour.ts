@@ -31,7 +31,7 @@ export const STOPS: Stop[] = [
     label: "Closet",
     index: "01",
     title: "The Living Closet",
-    body: "Everything you own hangs here, grouped by type. Pieces you have not worn in 90 days move to the dim corner.",
+    body: "Your clothes are in the oak wardrobe and your accessories in the cupboard beside it. Open either to see everything, grouped by type.",
   },
   {
     id: "atelier",
@@ -69,7 +69,7 @@ const KEYS: Key[] = [
   { p: 0, pos: [-15, 11.5, 17], look: [3.2, -1.2, -6.4], fov: 30 },
   { p: 1, pos: [7.6, 27, 5.5], look: [7.9, 0, -6.6], fov: 34 },
   { p: 1.55, pos: [2.6, 9.0, 3.2], look: [3.6, 0.4, -3.6], fov: 44 },
-  { p: 2, pos: [1.9, 1.6, -0.85], look: [4.7, 1.0, -5.6], fov: 54 },
+  { p: 2, pos: [4.6, 1.55, -1.05], look: [3.0, 1.2, -5.4], fov: 56 },
   { p: 2.45, pos: [5.9, 1.5, -2.95], look: [9.5, 1.4, -3.05], fov: 52 },
   { p: 2.62, pos: [7.0, 1.5, -3.05], look: [11.0, 1.25, -3.0], fov: 50 },
   { p: 3, pos: [ATELIER_VIEW.x, ATELIER_VIEW.y, ATELIER_VIEW.z], look: [11.2, 1.0, -3.02], fov: 46 },

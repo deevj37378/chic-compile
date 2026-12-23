@@ -67,7 +67,7 @@ function Doors({ spec, open }: { spec: Spec; open: boolean }) {
     const t = oak().clone();
     t.needsUpdate = true;
     t.repeat.set(w / 2.4, hDoor / 2.4);
-    return new THREE.MeshStandardMaterial({ map: t, color: new THREE.Color(0.93, 0.88, 0.82), roughness: 0.55, metalness: 0 });
+    return new THREE.MeshStandardMaterial({ map: t, color: new THREE.Color(1.18, 1.1, 1.02), roughness: 0.5, metalness: 0 });
   }, [w, hDoor]);
   const brass = useMemo(() => new THREE.MeshStandardMaterial({ color: new THREE.Color(0.75, 0.58, 0.3), metalness: 0.9, roughness: 0.3 }), []);
   const t = useRef(0);

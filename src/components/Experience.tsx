@@ -7,7 +7,7 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { STOPS } from "@/lib/tour";
 import { getStop, setProgress, subscribe, tour } from "@/lib/progress";
 import { ClosetPanel } from "./closet/ClosetPanel";
-import { WardrobeCaptions } from "./Wardrobe";
+import { openWardrobe, WardrobeCaptions } from "./Wardrobe";
 import { PeoplePanel } from "./PeoplePanel";
 import { AtelierCard } from "./AtelierCard";
 import { LookbookPanel, ComparePanel } from "./LookbookPanel";
@@ -148,6 +148,8 @@ export default function Experience() {
     load();
     refreshQuota();
     resumeTurnJobs();
+    // an older closet: accessories to their own cupboard, face/skin pictures flagged (idle, once)
+    const idle = window.setTimeout(() => import("@/lib/closet/migrate").then((m) => m.migrateCloset()).catch(() => {}), 4000);
     const off = onStoreChange((s) => ["garments", "looks", "people", "meta"].includes(s) && load());
     const onOpen = (e: Event) => setApp({ panel: "closet", focusGarment: (e as CustomEvent<string | null>).detail ?? null });
     window.addEventListener("closet:open", onOpen);
@@ -156,6 +158,7 @@ export default function Experience() {
     window.addEventListener("online", net);
     window.addEventListener("offline", net);
     return () => {
+      window.clearTimeout(idle);
       off();
       stopKeeping();
       window.removeEventListener("closet:open", onOpen);
@@ -287,8 +290,11 @@ export default function Experience() {
           )}
           {s.id === "closet" && (
             <div className="card-actions">
-              <button className="btn btn-primary" onClick={() => setApp({ panel: "closet", focusGarment: null })}>
-                {owned ? `My clothes (${owned})` : "Add clothes"}
+              <button className="btn btn-primary" onClick={() => openWardrobe("clothes")}>
+                {owned ? "Open your wardrobe" : "Add clothes"}
+              </button>
+              <button className="btn" onClick={() => openWardrobe("accessories")}>
+                Open your accessories
               </button>
               <button className="btn" onClick={() => setApp({ panel: "buy" })}>
                 What to buy next
@@ -298,10 +304,10 @@ export default function Experience() {
           {s.id === "atelier" && <AtelierCard />}
           {s.id === "lookbook" && (
             <div className="card-actions">
-              <button className="btn btn-primary" onClick={() => setApp({ panel: "looks" })}>
+              <button className="btn btn-primary" onClick={() => setApp({ panel: "looks", lookbookTab: "looks" })}>
                 {looks ? `Saved looks (${looks})` : "Saved looks"}
               </button>
-              <button className="btn" onClick={() => setApp({ panel: "looks" })}>
+              <button className="btn" onClick={() => setApp({ panel: "looks", lookbookTab: "week" })}>
                 Week planner
               </button>
             </div>
@@ -332,7 +338,7 @@ export default function Experience() {
       </div>
       <Stylist />
 
-      <ClosetPanel open={panel === "closet"} onClose={close} focusId={focus === "__wishlist__" ? null : focus} files={dropFiles} wishlist={focus === "__wishlist__"} />
+      <ClosetPanel open={panel === "closet"} onClose={close} focusId={focus === "__wishlist__" || focus === "__accessories__" ? null : focus} files={dropFiles} wishlist={focus === "__wishlist__"} accessories={focus === "__accessories__"} />
       <PeoplePanel open={panel === "people"} onClose={close} />
       <LookbookPanel open={panel === "looks"} onClose={close} />
       <ComparePanel open={panel === "compare"} onClose={close} />

@@ -9,8 +9,8 @@ import { cameraAt, FIGURE_FACING, FIGURE_POS, sceneAt } from "@/lib/tour";
 import { currentP, tour } from "@/lib/progress";
 import { Figure, LIGHT } from "./Figure";
 import { LookbookWall } from "./LookbookWall";
+import { AccessoryTable } from "./AccessoryTable";
 import { Props } from "./Props";
-import { Mirrors } from "./Mirrors";
 import { registerCapture } from "./sceneBridge";
 import { getApp, subscribeApp } from "@/lib/app/state";
 import { closeWardrobe, Wardrobes } from "./Wardrobe";
@@ -166,7 +166,7 @@ function BakedRoom({ name, hiFrom, m }: { name: RoomName; hiFrom: number; m: Roo
     ceilings.current = [];
     const root = gltf.scene.clone(true);
     const cap = new THREE.MeshBasicMaterial({ color: "#f4f1ec" });
-    const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.78, 0.5).multiplyScalar(4) });
+    const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.9, 0.8).multiplyScalar(4) });
     root.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
@@ -377,8 +377,8 @@ export default function Scene({ onReady }: { onReady: () => void }) {
       </Suspense>
       {showFigure && <Wardrobes />}
       {showFigure && <Props />}
-      {showFigure && <Mirrors />}
       {showFigure && <Figure position={FIGURE_POS} facing={FIGURE_FACING} />}
+      {showFigure && <AccessoryTable />}
       {showFigure && <LookbookWall />}
       <Capture />
     </Canvas>

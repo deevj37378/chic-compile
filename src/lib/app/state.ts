@@ -21,6 +21,10 @@ export interface OutfitState {
   checks: (TryOnCheck | null)[];
   checkErrors: string[];
   failedCheck: { index: number; issues: string[] } | null;
+  /** layers kept although their check failed (the visitor chose) */
+  accepted?: number[];
+  /** a layer failed its check: waiting for the visitor to choose */
+  badLayer?: { index: number; name: string; issues: string[]; canRetry: boolean } | null;
   timings: Timings;
   engine: "clothsy" | "fashn";
   reason?: string;
@@ -40,6 +44,8 @@ export interface AppState {
   /** degrees the figure is turned from facing the viewer (−180..180) */
   turn: number;
   turnMax: number;
+  /** which tab the Lookbook opens on */
+  lookbookTab: "looks" | "week";
   /** which wardrobe is open in the closet (doors swing, light on, camera closer) */
   wardrobe: null | "clothes" | "accessories";
   /** bumped when the visitor touches up their cut-out, so the figure reloads */
@@ -61,6 +67,8 @@ export interface Quota {
   clothsy: { configured: boolean; credits: number | null };
   gemini: { configured: boolean };
   hf: { configured: boolean };
+  /** the free backup try-on is set up, switched on and has GPU time left */
+  backup?: { available: boolean };
   remaining: { tryon: number; tryonLimit: number; model: number; live: number; gpu: number };
 }
 
@@ -86,6 +94,7 @@ let state: AppState = {
   turnMax: 0,
   figureRev: 0,
   wardrobe: null,
+  lookbookTab: "looks",
   lighting: "daylight",
   pointer: null,
   stop: 0,
