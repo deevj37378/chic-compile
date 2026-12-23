@@ -1968,3 +1968,9 @@ html:has(.doc) {
     padding-bottom: 14px;
   }
 }
+@media (max-width: 640px) {
+  /* the stylist buttons sit where the scroll cue was; the dots below already invite scrolling */
+  .hero-cue {
+    display: none;
+  }
+}

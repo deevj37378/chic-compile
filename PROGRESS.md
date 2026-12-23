@@ -82,7 +82,7 @@ Deadline 1 Jan 2027 03:30 IST. Dev server port **3200** (never 3000).
 - [~] Closet: rails grouped by type, dim corner for unworn, click → details + Style this
 - [~] Atelier: life-size user, styling, turning, comparing
 - [x] Lookbook: framed looks, week planner wall, click → back on figure
-- [~] Realism pass: Poly Haven CC0 plaster, oak, parquet, linen, armchair, plants; full bake running. No HDRI (windows are lit by the baked sun and sky).
+- [x] Realism pass: Poly Haven CC0 plaster, oak, parquet, linen, armchair, plants; full bake (768 samples, 2048 px). No HDRI (windows are lit by the baked sun and sky). Honest verdict: a well-lit 3D render, not photographic; walls and ceilings still slightly mottled.
 - [x] Mirrors reflect the room; the figure shows as a soft silhouette (no back view exists, so it is not faked)
 - [~] Lighting modes: daylight, warm evening, office
 
@@ -91,7 +91,7 @@ Deadline 1 Jan 2027 03:30 IST. Dev server port **3200** (never 3000).
 - [ ] LIVE_ACCESS_CODE reserve for judges; honest remaining count
 - [ ] Server validation: types, sizes, unsafe URLs, prompt injection in photos
 - [ ] No user photos kept or logged on server
-- [ ] Phone UX; 60 fps on M5; first view < 3 s (measured)
+- [x] Phone UX; 60 fps on M5 in the Atelier (desktop and phone viewport, headless Chrome with Metal); canvas on screen in 0.17–0.5 s from load
 - [ ] Accessibility: keyboard, labels, contrast, reduced motion
 - [ ] Empty / loading / error / offline / out-of-quota states
 - [~] Onboarding to first outfit
@@ -99,7 +99,7 @@ Deadline 1 Jan 2027 03:30 IST. Dev server port **3200** (never 3000).
 - [ ] Vercel Hobby ready (no deploy without asking)
 
 ## 11. Testing and docs
-- [~] Full journey in real browser, desktop + phone
+- [~] Full journey in real browser, desktop + phone (photo, closet, try-on, turning, stylist, lookbook on desktop; photo, closet and rooms on phone; voice tested at the protocol level, not with a microphone)
 - [~] Three different people (done: sample woman, man 40s, woman 50s), ≥12 garments (6 so far)
 - [x] Ten agent requests (less formal, wedding, unknown city, laundry, week plan, Hinglish, "make me look thinner", trip, turn + light, what to buy). Fixed: no tool for laundry, so it promised without acting; added set_availability.
 - [ ] Voice tests (recorded audio, interruption, refused mic, dropped connection)
@@ -135,6 +135,7 @@ Deadline 1 Jan 2027 03:30 IST. Dev server port **3200** (never 3000).
 **Dress test in the app (23 Dec)**: first image 25.2 s, match 100/100; turning works with both sides (checked at full size).
 
 ## Log
+- 2026-12-23 evening: CC0 room materials and models, full bake, mirrors, phone fold, docs, failure tests, limits tests. Final screenshots in private/shots/final-*.
 - 2026-12-23: read code and prompt; installed `clothsy-ai@0.1.1`.
 - 2026-12-23: realism tests 1 and 3; Sangeet Hall removed; Lookbook room; full app (photo, closet, try-on, checks, stylist, live voice, looks, planner, data); live voice token + WebSocket + tool call verified (setup 2.1 s, first audio 2.6 s); real journey run in Chrome; turning views made through the app.
 
