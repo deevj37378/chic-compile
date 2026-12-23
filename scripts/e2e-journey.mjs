@@ -115,5 +115,30 @@ if (phase === "tryon" || phase === "all") {
   await shot("12-lookbook");
 }
 
+if (phase === "turn") {
+  await room(3);
+  await pg.waitForTimeout(4000);
+  const btn = pg.getByRole("button", { name: /Make it turn/ });
+  ok(await btn.count() === 1, "turn button shown for the try-on on screen");
+  const tT = Date.now();
+  await btn.click();
+  await pg.waitForTimeout(3000);
+  await shot("13-turn-working");
+  await pg.waitForSelector("#turn", { timeout: 600000 }).catch(() => {});
+  log(`turning views ready after ${((Date.now() - tT) / 1000).toFixed(0)} s`);
+  ok(await pg.locator("#turn").count() === 1, "turn slider appears once the views exist");
+  for (const deg of [-90, -45, 45, 90]) {
+    await pg.locator("#turn").fill(String(deg));
+    await pg.waitForTimeout(1200);
+    await shot(`14-turn-${deg}`);
+  }
+  await pg.locator("#turn").fill("0");
+  // keyboard turning
+  await pg.locator("canvas").first().click({ position: { x: 720, y: 450 } }).catch(() => {});
+  await pg.keyboard.press("ArrowRight");
+  await pg.waitForTimeout(800);
+  log("turn after ArrowRight: " + (await pg.locator("#turn").inputValue()));
+}
+
 console.log(fail ? `${fail} FAILED` : "ALL PASSED");
 await ctx.close();

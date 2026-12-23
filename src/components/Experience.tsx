@@ -16,6 +16,7 @@ import { Stylist } from "./Stylist";
 import { listGarments, onStoreChange } from "@/lib/closet/db";
 import { currentPersonId, listPeople } from "@/lib/people";
 import { preupload } from "@/lib/tryon/client";
+import { resumeTurnJobs } from "@/lib/figure/turnaround";
 import { listLooks } from "@/lib/app/outfit";
 import { refreshQuota, setApp, useApp } from "@/lib/app/state";
 import type { Person } from "@/lib/model";
@@ -138,6 +139,7 @@ export default function Experience() {
     };
     load();
     refreshQuota();
+    resumeTurnJobs();
     const off = onStoreChange((s) => ["garments", "looks", "people", "meta"].includes(s) && load());
     const onOpen = (e: Event) => setApp({ panel: "closet", focusGarment: (e as CustomEvent<string | null>).detail ?? null });
     window.addEventListener("closet:open", onOpen);

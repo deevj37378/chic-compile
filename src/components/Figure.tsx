@@ -98,6 +98,7 @@ export function Figure({ position }: { position: THREE.Vector3; facing?: number 
   const [turn, setTurn] = useState<{ set: TurnSet; texs: THREE.Texture[] } | null>(null);
   const group = useRef<THREE.Group>(null);
   const opacity = useRef(0);
+  const shown = useRef({ from: -1, to: -1, t: 1 });
 
   // the image to show: the newest try-on layer, else the person's own photo
   useEffect(() => {
@@ -129,6 +130,7 @@ export function Figure({ position }: { position: THREE.Vector3; facing?: number 
       const ts = await getTurnSet(key);
       if (ts && live) {
         const texs = await Promise.all(ts.frames.map(async (f) => texOf((await figureCut(`${key}:${f.deg}`, f.image)).blob)));
+        shown.current = { from: -1, to: -1, t: 1 };
         setTurn({ set: ts, texs });
         setApp({ turnMax: ts.maxDeg });
       } else if (live) {
@@ -222,18 +224,20 @@ export function Figure({ position }: { position: THREE.Vector3; facing?: number 
     const L = LIGHT[lighting];
     (mat.uniforms.uTint.value as THREE.Color).lerp(L.tint, Math.min(1, dt * 4));
     mat.uniforms.uKey.value = L.key;
-    // turning: blend the two real views either side of the angle
+    // turning: show the real view nearest the angle, with a short fade on each change
+    // (never a long blend of two different poses, which would ghost)
     const s = getApp();
     if (turn && front) {
       const frames = turn.set.frames;
-      const a = s.turn;
-      let i = 0;
-      while (i < frames.length - 2 && frames[i + 1].deg < a) i++;
-      const f0 = frames[i], f1 = frames[Math.min(i + 1, frames.length - 1)];
-      const m = f1.deg === f0.deg ? 0 : THREE.MathUtils.clamp((a - f0.deg) / (f1.deg - f0.deg), 0, 1);
-      mat.uniforms.mapA.value = turn.texs[i];
-      mat.uniforms.mapB.value = turn.texs[Math.min(i + 1, frames.length - 1)];
-      mat.uniforms.uMix.value = THREE.MathUtils.smoothstep(m, 0.15, 0.85);
+      let best = 0;
+      for (let i = 1; i < frames.length; i++) if (Math.abs(frames[i].deg - s.turn) < Math.abs(frames[best].deg - s.turn)) best = i;
+      if (best !== shown.current.to) {
+        shown.current = { from: shown.current.to, to: best, t: 0 };
+        mat.uniforms.mapA.value = turn.texs[shown.current.from] ?? turn.texs[best];
+        mat.uniforms.mapB.value = turn.texs[best];
+      }
+      shown.current.t = Math.min(1, shown.current.t + dt / 0.18);
+      mat.uniforms.uMix.value = shown.current.t;
     } else mat.uniforms.uMix.value = 0;
     opacity.current += ((front ? 1 : 0) - opacity.current) * Math.min(1, dt * 5);
     mat.uniforms.uOpacity.value = opacity.current;

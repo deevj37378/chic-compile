@@ -4,7 +4,7 @@
  * details), with no damaged hands or extra limbs? Returns scores 0..100 per item.
  */
 import { cleanImage, errorResponse, fromDataUrl, json, readJSON, sameOrigin, visitor } from "@/lib/server/http";
-import { GeminiError, generateJSON, IMAGE_SAFETY } from "@/lib/server/gemini";
+import { FAST_VISION, GeminiError, generateJSON, IMAGE_SAFETY } from "@/lib/server/gemini";
 import { spend } from "@/lib/server/limits";
 
 export const maxDuration = 60;
@@ -12,6 +12,7 @@ export const maxDuration = 60;
 const SCHEMA = {
   type: "OBJECT",
   properties: {
+    samePerson: { type: "BOOLEAN" },
     face: { type: "INTEGER" },
     skin: { type: "INTEGER" },
     hair: { type: "INTEGER" },
@@ -24,10 +25,10 @@ const SCHEMA = {
     anatomy: { type: "INTEGER" },
     issues: { type: "ARRAY", items: { type: "STRING" } },
   },
-  required: ["face", "skin", "hair", "body", "garmentType", "colour", "pattern", "length", "details", "anatomy", "issues"],
+  required: ["samePerson", "face", "skin", "hair", "body", "garmentType", "colour", "pattern", "length", "details", "anatomy", "issues"],
 };
 
-type R = Record<"face" | "skin" | "hair" | "body" | "garmentType" | "colour" | "pattern" | "length" | "details" | "anatomy", number> & { issues: string[] };
+type R = { samePerson: boolean } & Record<"face" | "skin" | "hair" | "body" | "garmentType" | "colour" | "pattern" | "length" | "details" | "anatomy", number> & { issues: string[] };
 
 const clamp = (n: unknown) => Math.max(0, Math.min(100, Math.round(Number(n) || 0)));
 
@@ -45,8 +46,9 @@ export async function POST(request: Request) {
     const name = String(b.garmentName ?? "the garment").slice(0, 80);
     const kept = (b.previous ?? []).map((s) => String(s).slice(0, 60)).slice(0, 4);
     const prompt = `Image 1 is the original photo of a person. Image 2 is a garment ("${name}"). Image 3 is an AI virtual try-on: the same person wearing that garment.
-Score image 3 from 0 to 100 on each item (100 = indistinguishable from what it should be):
-- face: same face and identity as image 1
+First decide samePerson: is the person in image 3 the same individual as in image 1? Compare closely, feature by feature: face shape, eyes, eyebrows, nose, lips, jawline, hairline, hair length and parting, skin tone. Two similar-looking people are NOT the same person. Answer false if you are not confident.
+Then score image 3 from 0 to 100 on each item (100 = indistinguishable from what it should be):
+- face: same face and identity as image 1 (score below 40 if samePerson is false)
 - skin: same skin tone as image 1
 - hair: same hair as image 1
 - body: same body shape, height and pose as image 1 (the clothes may change the silhouette; judge the body)
@@ -68,10 +70,10 @@ ${IMAGE_SAFETY}`;
         { text: prompt },
       ],
       SCHEMA,
-      { thinking: "low", temperature: 0.1, attemptMs: 25000 },
+      { thinking: "low", temperature: 0.1, attemptMs: 15000, models: FAST_VISION },
     );
     const s = {
-      person: { face: clamp(r.face), skin: clamp(r.skin), hair: clamp(r.hair), body: clamp(r.body) },
+      person: { face: r.samePerson === false ? Math.min(30, clamp(r.face)) : clamp(r.face), skin: clamp(r.skin), hair: clamp(r.hair), body: clamp(r.body) },
       garment: { type: clamp(r.garmentType), colour: clamp(r.colour), pattern: clamp(r.pattern), length: clamp(r.length), details: clamp(r.details) },
       anatomy: clamp(r.anatomy),
     };
@@ -79,7 +81,9 @@ ${IMAGE_SAFETY}`;
     const score = Math.round(vals.reduce((a, x) => a + x, 0) / vals.length);
     const min = Math.min(...vals);
     const pass = score >= 75 && min >= 50 && s.person.face >= 65 && s.garment.type >= 60;
-    return json({ score, pass, ...s, issues: (r.issues ?? []).map((x) => String(x).slice(0, 160)).slice(0, 6), ms: Date.now() - t0 }, 200, v.setCookie ? { "set-cookie": v.setCookie } : {});
+    // worth spending a credit on a second attempt only when it is clearly wrong
+    const severe = score < 55 || s.garment.type < 50 || s.person.face < 45 || s.garment.colour < 45 || s.anatomy < 40;
+    return json({ score, pass, severe, ...s, issues: (r.issues ?? []).map((x) => String(x).slice(0, 160)).slice(0, 6), ms: Date.now() - t0 }, 200, v.setCookie ? { "set-cookie": v.setCookie } : {});
   } catch (e) {
     if (e instanceof GeminiError) return json({ error: e.message, code: e.code }, e.status);
     return errorResponse(e);

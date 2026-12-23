@@ -111,8 +111,17 @@ interface Ref {
   expiresAt: string;
 }
 
-/** Upload once, reuse for 24 hours (minus a margin). */
-export async function refFor(kind: "person" | "garment", hash: string, blob: () => Promise<Blob>, signal?: AbortSignal, force = false): Promise<Ref> {
+/** Upload once, reuse for 24 hours (minus a margin). Concurrent asks for the same image share one upload. */
+const inflight = new Map<string, Promise<Ref>>();
+export function refFor(kind: "person" | "garment", hash: string, blob: () => Promise<Blob>, signal?: AbortSignal, force = false): Promise<Ref> {
+  const k = `${kind}:${hash}:${force}`;
+  const running = inflight.get(k);
+  if (running) return running;
+  const p = uploadRef(kind, hash, blob, signal, force).finally(() => inflight.delete(k));
+  inflight.set(k, p);
+  return p;
+}
+async function uploadRef(kind: "person" | "garment", hash: string, blob: () => Promise<Blob>, signal?: AbortSignal, force = false): Promise<Ref> {
   const key = `ref:${hash}`;
   const cached = force ? undefined : await getMeta<Ref>(key);
   if (cached && Date.parse(cached.expiresAt) - Date.now() > 20 * 60_000) return cached;
@@ -363,7 +372,7 @@ export async function runOutfit(opts: {
   await build(0);
   let results = await Promise.all(checks.slice(0, wear.length));
   let failedCheck: OutfitResult["failedCheck"] = null;
-  const bad = results.findIndex((c) => c && !c.pass);
+  const bad = results.findIndex((c) => c && c.severe);
   if (bad >= 0) {
     if (opts.allowRetry()) {
       onEvent({ type: "retry", index: bad, reason: results[bad]!.issues[0] ?? "The result did not match closely enough." });
@@ -374,6 +383,10 @@ export async function runOutfit(opts: {
       const still = results.findIndex((c) => c && !c.pass);
       if (still >= 0) failedCheck = { index: still, issues: results[still]!.issues };
     } else failedCheck = { index: bad, issues: results[bad]!.issues };
+  }
+  if (!failedCheck) {
+    const weak = results.findIndex((c) => c && !c.pass);
+    if (weak >= 0) failedCheck = { index: weak, issues: results[weak]!.issues };
   }
   return { steps, checks: results, failedCheck, timings: { firstImageMs, totalMs: Math.round(performance.now() - t0) } };
 }

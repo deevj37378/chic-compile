@@ -43,6 +43,8 @@ export interface TryOnCheck {
   /** 0..100: how closely the result matches the garment and keeps the person */
   score: number;
   pass: boolean;
+  /** clearly wrong (wrong garment, person, colour or broken anatomy): worth one automatic retry */
+  severe?: boolean;
   person: { face: number; skin: number; hair: number; body: number };
   garment: { type: number; colour: number; pattern: number; length: number; details: number };
   anatomy: number;

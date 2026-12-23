@@ -19,7 +19,7 @@ interface Body {
 }
 
 const SLOTS: GarmentSlot[] = ["top", "bottom", "one-piece", "outer"];
-const REF = /^[A-Za-z0-9_-]{4,128}$/;
+const REF = /^[A-Za-z0-9_.-]{4,400}$/;
 
 async function side(x: Body["person"], kind: "person" | "garment"): Promise<StartParams["person"]> {
   if (x?.ref && REF.test(x.ref)) return { ref: x.ref };

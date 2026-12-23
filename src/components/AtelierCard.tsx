@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { listGarments, onClosetChange } from "@/lib/closet/db";
 import { TYPE_LABEL, type Garment } from "@/lib/closet/types";
 import { LIGHTING_LABEL, type Lighting } from "@/lib/model";
@@ -8,6 +8,7 @@ import { SLOT_OF, tryOnSlot } from "@/lib/outfits/rules";
 import { setApp, useApp } from "@/lib/app/state";
 import { cancelOutfit, clearOutfit, markWorn, saveLook, wearOutfit } from "@/lib/app/outfit";
 import { askStylist } from "./ui/events";
+import { onTurnStatus, startTurnaround, turnStatus, TURN_ANGLES } from "@/lib/figure/turnaround";
 import { useBlobUrl } from "./ui/useBlobUrl";
 
 const sec = (ms?: number) => (ms === undefined ? "–" : `${(ms / 1000).toFixed(1)} s`);
@@ -24,6 +25,7 @@ export function AtelierCard() {
   const [sel, setSel] = useState<string[]>([]);
   const [note, setNote] = useState("");
   const [name, setName] = useState("");
+  const ts = useSyncExternalStore(onTurnStatus, turnStatus, () => null);
 
   useEffect(() => {
     const load = () => listGarments().then(setCloset).catch(() => {});
@@ -155,8 +157,17 @@ export function AtelierCard() {
             <label htmlFor="turn">Turn</label>
             {turnMax > 0 ? (
               <input id="turn" type="range" min={-turnMax} max={turnMax} step={1} value={turn} onChange={(e) => setApp({ turn: Number(e.target.value) })} aria-valuetext={`${Math.round(turn)} degrees`} />
+            ) : ts?.running && ts.key === o.steps.at(-1)?.key ? (
+              <span className="small" role="status">
+                <span className="dotdot" aria-hidden="true" /> Making the side views: {ts.done} of {ts.total} (about 30–60 s each). You can keep browsing.
+              </span>
             ) : (
-              <span className="muted small">Front view only for now. Drag the figure to look around it a little.</span>
+              <span className="row tight">
+                <button className="btn btn-small" onClick={() => startTurnaround(o.steps.at(-1)!)}>
+                  Make it turn (±90°)
+                </button>
+                <span className="muted small">{ts?.error && ts.key === o.steps.at(-1)?.key ? ts.error : `Uses ${TURN_ANGLES.length} free GPU runs; only the front is the try-on itself.`}</span>
+              </span>
             )}
           </div>
           <div className="seg" role="radiogroup" aria-label="Lighting">
@@ -173,6 +184,8 @@ export function AtelierCard() {
               onClick={async () => {
                 const l = await saveLook(name);
                 setNote(l ? `Saved to the Lookbook as “${l.name}”.` : "Nothing to save yet.");
+                // saving a look also makes its turning views (cached, never made twice)
+                if (l && o.steps.length && (quota?.remaining.gpu ?? 0) >= TURN_ANGLES.length) startTurnaround(o.steps.at(-1)!);
               }}
             >
               {o.lookId ? "Update look" : "Save look"}

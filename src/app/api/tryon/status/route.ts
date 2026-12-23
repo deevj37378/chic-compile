@@ -9,7 +9,7 @@ export async function GET(request: Request) {
   try {
     const v = visitor(request);
     const job = new URL(request.url).searchParams.get("job") ?? "";
-    const m = /^(clothsy|fashn):([A-Za-z0-9_-]{4,128})$/.exec(job);
+    const m = /^(clothsy|fashn):([A-Za-z0-9_.-]{4,400})$/.exec(job);
     if (!m) throw new HttpError(400, "Unknown try-on.");
     const r = await engine(m[1]).poll(m[2]);
     if (r.status === "pending") return json({ status: "pending" });
