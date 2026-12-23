@@ -47,7 +47,7 @@ H = 3.0  # wall height
 T = 0.16  # wall thickness
 FLOOR = 0.12  # slab thickness
 
-ROOMS = ["closet", "atelier", "hall", "ground"]
+ROOMS = ["closet", "atelier", "lookbook", "ground"]
 
 # ----------------------------------------------------------------------------
 # scene reset
@@ -57,8 +57,6 @@ scene = bpy.context.scene
 parts = {r: [] for r in ROOMS}
 caps = {r: [] for r in ROOMS}
 emit = {r: [] for r in ROOMS}
-# sample garments shown only while the visitor's own closet is empty: not baked, vertex coloured
-place = {r: [] for r in ROOMS}
 bake_only = []  # ceilings, deleted before export
 
 rng = np.random.default_rng(7)
@@ -166,36 +164,6 @@ def mat_planks(name, a, b, plank=0.18, length=1.4, axis="x"):
     return m
 
 
-def mat_tiles(name, a, b, c, size=0.6):
-    """Sangeet hall floor: diagonal checker with an inset diamond."""
-    if name in MATS:
-        return MATS[name]
-    m, nt, bsdf = _principled(name)
-    tc = nt.nodes.new("ShaderNodeTexCoord")
-    mp = nt.nodes.new("ShaderNodeMapping")
-    mp.inputs["Rotation"].default_value = (0, 0, math.radians(45))
-    nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
-    chk = nt.nodes.new("ShaderNodeTexChecker")
-    chk.inputs["Scale"].default_value = 1.0 / size
-    chk.inputs["Color1"].default_value = (*a, 1)
-    chk.inputs["Color2"].default_value = (*b, 1)
-    nt.links.new(mp.outputs["Vector"], chk.inputs["Vector"])
-    chk2 = nt.nodes.new("ShaderNodeTexChecker")
-    chk2.inputs["Scale"].default_value = 4.0 / size
-    chk2.inputs["Color1"].default_value = (1, 1, 1, 1)
-    chk2.inputs["Color2"].default_value = (*c, 1)
-    nt.links.new(tc.outputs["Object"], chk2.inputs["Vector"])
-    mix = nt.nodes.new("ShaderNodeMix")
-    mix.data_type = "RGBA"
-    mix.blend_type = "MULTIPLY"
-    mix.inputs["Factor"].default_value = 0.25
-    nt.links.new(chk.outputs["Color"], mix.inputs["A"])
-    nt.links.new(chk2.outputs["Color"], mix.inputs["B"])
-    nt.links.new(mix.outputs["Result"], bsdf.inputs["Base Color"])
-    MATS[name] = m
-    return m
-
-
 # palette (linear-ish values; Blender treats colour sockets as linear)
 EXT = mat("ext_white", (0.80, 0.78, 0.75), 0.9)
 CAPM = mat("cap", (0.9, 0.9, 0.9))
@@ -203,19 +171,15 @@ CEILM = mat("ceiling", (0.86, 0.84, 0.80), 0.9)
 EMITM = mat("emit", (1, 0.8, 0.5))
 CLOSET_WALL = mat("closet_wall", (0.84, 0.80, 0.73), 0.9)  # warm limewash
 ATELIER_WALL = mat("atelier_wall", (0.70, 0.71, 0.62), 0.9)  # pale sage
-HALL_WALL = mat_noise("hall_wall", (0.80, 0.77, 0.70), (0.84, 0.81, 0.74), scale=2, detail=3)  # ivory lime plaster
+LOOK_WALL = mat_noise("look_wall", (0.80, 0.79, 0.76), (0.84, 0.83, 0.80), scale=2, detail=3)  # gallery white plaster
 OAK = mat_planks("oak", (0.48, 0.31, 0.18), (0.30, 0.18, 0.09))
 TERRAZZO = mat_noise("terrazzo", (0.74, 0.72, 0.68), (0.52, 0.48, 0.42), scale=14, detail=1, kind="speck")
-HALL_FLOOR = mat_tiles("hall_floor", (0.82, 0.79, 0.72), (0.70, 0.62, 0.52), (0.12, 0.30, 0.28))
 BRASS = mat("brass", (0.62, 0.42, 0.14), 0.35)
 BRONZE = mat("bronze", (0.10, 0.08, 0.06), 0.5)
 WALNUT = mat("walnut", (0.22, 0.12, 0.06), 0.5)
 LINEN = mat("linen", (0.78, 0.74, 0.66), 0.9)
 RUG = mat_noise("rug", (0.55, 0.36, 0.26), (0.70, 0.55, 0.42), scale=14, detail=2)
 PLASTER = mat("plaster", (0.86, 0.84, 0.80), 0.9)
-TEAL = mat("teal", (0.04, 0.22, 0.22), 0.6)
-RANI = mat("rani", (0.62, 0.05, 0.22), 0.7)
-MARIGOLD = mat_noise("marigold", (0.95, 0.40, 0.02), (0.85, 0.22, 0.0), scale=40, detail=1)
 LEAF = mat("leaf", (0.06, 0.20, 0.06), 0.7)
 MIRROR = mat("mirror", (0.55, 0.60, 0.62), 0.1)
 DRESSFORM = mat("dressform", (0.66, 0.58, 0.48), 0.8)
@@ -232,7 +196,7 @@ def _obj_from_bm(name, bm, mats, room, kind="part"):
     scene.collection.objects.link(ob)
     for m in mats:
         ob.data.materials.append(m)
-    {"part": parts, "cap": caps, "emit": emit, "place": place}[kind][room].append(ob)
+    {"part": parts, "cap": caps, "emit": emit}[kind][room].append(ob)
     return ob
 
 
@@ -286,7 +250,7 @@ def lathe(room, c, profile, m, seg=28):
 
 
 def tube(room, pts, r, m, seg=8, kind="part"):
-    """Tube along a polyline (garlands, rails)."""
+    """Tube along a polyline (rails, cords)."""
     bm = bmesh.new()
     rings = []
     for i, p in enumerate(pts):
@@ -303,7 +267,7 @@ def tube(room, pts, r, m, seg=8, kind="part"):
 
 
 def prism(room, outline, z0, z1, m, at=(0, 0, 0), rot_z=0.0, plane="xz", kind="part"):
-    """Extrude a 2D outline. plane='xz' stands it up (garments), 'xy' lays it flat."""
+    """Extrude a 2D outline. plane='xz' stands it up, 'xy' lays it flat."""
     bm = bmesh.new()
     if plane == "xz":
         vs = [bm.verts.new((x, z0, y)) for x, y in outline]
@@ -416,63 +380,6 @@ def ceiling(room, x0, y0, x1, y1):
         box(room, c, sz, CEILM)
 
 
-def garment(room, x, y, z_top, kind, m, facing=0.0, scale=1.0, sample=False):
-    """Flat garment silhouette on a hanger, hanging from a rail at z_top.
-    sample=True: a placeholder that is hidden once the visitor adds their own clothes."""
-    k = "place" if sample else "part"
-    S = {
-        "shirt": [(-0.25, 0), (-0.42, -0.18), (-0.33, -0.28), (-0.22, -0.2), (-0.22, -0.72), (0.22, -0.72), (0.22, -0.2), (0.33, -0.28), (0.42, -0.18), (0.25, 0), (0.08, 0.02), (-0.08, 0.02)],
-        "kurta": [(-0.24, 0), (-0.40, -0.2), (-0.34, -0.5), (-0.22, -0.42), (-0.28, -1.12), (0.28, -1.12), (0.22, -0.42), (0.34, -0.5), (0.40, -0.2), (0.24, 0), (0.07, 0.02), (-0.07, 0.02)],
-        "dress": [(-0.18, 0), (-0.2, -0.3), (-0.16, -0.42), (-0.36, -1.15), (0.36, -1.15), (0.16, -0.42), (0.2, -0.3), (0.18, 0), (0.06, 0.02), (-0.06, 0.02)],
-        "jacket": [(-0.27, 0), (-0.46, -0.2), (-0.40, -0.66), (-0.30, -0.66), (-0.27, -0.3), (-0.27, -0.7), (0.27, -0.7), (0.27, -0.3), (0.30, -0.66), (0.40, -0.66), (0.46, -0.2), (0.27, 0), (0.08, 0.02), (-0.08, 0.02)],
-        "trouser": [(-0.2, 0), (-0.24, -1.0), (-0.06, -1.0), (0.0, -0.28), (0.06, -1.0), (0.24, -1.0), (0.2, 0)],
-    }[kind]
-    S = [(px * scale, py * scale) for px, py in S]
-    top = z_top - 0.12
-    prism(room, [(px, py + top) for px, py in S], -0.02, 0.02, m, at=(x, y, 0), rot_z=facing, kind=k)
-    # hanger: hook + bar
-    hb = Vector((math.cos(facing), math.sin(facing), 0))
-    box(room, (x, y, top + 0.01), (0.42 * scale * abs(hb.x) + 0.02, 0.42 * scale * abs(hb.y) + 0.02, 0.015), WALNUT, kind=k)
-    box(room, (x, y, z_top - 0.05), (0.012, 0.012, 0.1), BRASS, kind=k)
-
-
-BEADS = {r: [] for r in ROOMS}
-
-
-def beads(room, pts, r, jasmine=False):
-    """Marigold (or jasmine) flowers along a path. Built later as one object with
-    vertex colours; shaded in the browser, not baked (saves lightmap space)."""
-    for i, p in enumerate(pts):
-        if jasmine:
-            col = (0.95, 0.93, 0.86) if i % 4 else (0.98, 0.55, 0.06)
-        else:
-            col = (0.98, 0.50, 0.04) if (i // 3) % 4 else (0.96, 0.78, 0.10)
-        BEADS[room].append((p, r * (0.85 + 0.3 * ((i * 37) % 7) / 7), col))
-
-
-def build_beads(room):
-    if not BEADS[room]:
-        return None
-    bm = bmesh.new()
-    cl = bm.loops.layers.color.new("Col")
-    for p, r, col in BEADS[room]:
-        res = bmesh.ops.create_icosphere(bm, subdivisions=2, radius=r)
-        bmesh.ops.scale(bm, vec=Vector((1.0, 1.0, 0.82)), verts=res["verts"])
-        vs = res["verts"]
-        bmesh.ops.translate(bm, vec=Vector(p), verts=vs)
-        fs = {f for v in vs for f in v.link_faces}
-        for f in fs:
-            for lp in f.loops:
-                lp[cl] = (*col, 1.0)
-    me = bpy.data.meshes.new("BEADS_" + room)
-    bm.to_mesh(me)
-    bm.free()
-    ob = bpy.data.objects.new("BEADS_" + room, me)
-    scene.collection.objects.link(ob)
-    ob.data.materials.append(MARIGOLD)
-    return ob
-
-
 def rail(room, x0, y0, x1, y1, z, m=BRASS):
     tube(room, [(x0, y0, z), (x1, y1, z)], 0.016, m)
     for px, py in ((x0, y0), (x1, y1)):
@@ -489,36 +396,30 @@ def plant(room, x, y, h=1.3):
         prism(room, [(-0.09, 0), (0, 0.05), (0.09, 0), (0, -0.05)], -0.01, 0.01, LEAF, at=tip, rot_z=a, plane="xy")
 
 
-def stack_of_folds(room, x, y, z, colours):
-    for i, c in enumerate(colours):
-        box(room, (x, y, z + 0.035 + i * 0.07), (0.34, 0.26, 0.065), mat("fold_%d" % hash(c), c))
-
-
 # ----------------------------------------------------------------------------
 # PLAN
 #   closet  x[0,7]   y[0,6]
 #   atelier x[7,14]  y[0,6]
-#   hall    x[5,15]  y[6,14.5]
+#   lookbook x[5,15] y[6,14.5]
 # ----------------------------------------------------------------------------
 # floors
 floor_slab("closet", 0, 0, 7, 6, OAK)
 floor_slab("atelier", 7, 0, 14, 6, TERRAZZO)
-floor_slab("hall", 5, 6, 15, 14.5, HALL_FLOOR)
+floor_slab("lookbook", 5, 6, 15, 14.5, OAK)
 
 # walls (sides: a = left of direction a->b)
 wall("closet", (0, 0), (7, 0), CLOSET_WALL, EXT, [(0.7, 4.5, 0.45, 2.75)])
 wall("atelier", (7, 0), (14, 0), ATELIER_WALL, EXT, [(1.0, 5.8, 0.35, 2.75)])
 wall("closet", (0, 6), (0, 0), CLOSET_WALL, EXT, [(4.3, 5.3, 1.2, 2.5)])
 wall("closet", (5, 6), (0, 6), CLOSET_WALL, EXT)
-wall("hall", (7, 6), (5, 6), CLOSET_WALL, HALL_WALL)
-wall("hall", (15, 6), (7, 6), ATELIER_WALL, HALL_WALL, [(3.4, 4.8, 0, 2.3)])  # x 11.6..10.2 door
+wall("lookbook", (7, 6), (5, 6), CLOSET_WALL, LOOK_WALL)
+wall("lookbook", (15, 6), (7, 6), ATELIER_WALL, LOOK_WALL, [(3.4, 4.8, 0, 2.3)])  # x 11.6..10.2 door
 wall("atelier", (7, 6), (7, 0), ATELIER_WALL, CLOSET_WALL, [(2.2, 3.6, 0, 2.3)])  # y 3.8..2.4 door
 wall("atelier", (14, 0), (14, 6), ATELIER_WALL, EXT, [(1.8, 4.2, 0.9, 2.5)])
-wall("hall", (5, 14.5), (5, 6), HALL_WALL, EXT, [(1.2, 2.6, 0.35, 2.75), (3.6, 5.0, 0.35, 2.75), (6.0, 7.4, 0.35, 2.75)], frame=TEAL)
-wall("hall", (15, 14.5), (5, 14.5), HALL_WALL, EXT, [(1.0, 2.2, 1.6, 2.6), (7.8, 9.0, 1.6, 2.6)], frame=TEAL)
-wall("hall", (15, 6), (15, 14.5), HALL_WALL, EXT, [(1.8, 3.2, 0.35, 2.75), (5.2, 6.6, 0.35, 2.75)], frame=TEAL)
+wall("lookbook", (5, 14.5), (5, 6), LOOK_WALL, EXT, [(1.6, 3.0, 0.35, 2.75), (4.4, 5.8, 0.35, 2.75)])
+wall("lookbook", (15, 14.5), (5, 14.5), LOOK_WALL, EXT)
+wall("lookbook", (15, 6), (15, 14.5), LOOK_WALL, EXT, [(1.8, 3.2, 0.35, 2.75), (5.2, 6.6, 0.35, 2.75)])
 
-# fix: the shared wall y=6 between closet x[5,7] is part of the hall wall above (x 5..15).
 # baseboards
 for room, segs, m in (
     ("closet", [((0.08, 0.1), (6.92, 0.1)), ((0.1, 0.08), (0.1, 5.92)), ((0.08, 5.9), (6.92, 5.9)), ((6.9, 0.08), (6.9, 5.92))], PLASTER),
@@ -530,7 +431,7 @@ for room, segs, m in (
 # ceilings for the bake only
 ceiling("closet", 0, 0, 7, 6)
 ceiling("atelier", 7, 0, 14, 6)
-ceiling("hall", 5, 6, 15, 14.5)
+ceiling("lookbook", 5, 6, 15, 14.5)
 
 # ----------------------------------------------------------------------------
 # THE LIVING CLOSET
@@ -539,24 +440,14 @@ R = "closet"
 box(R, (2.6, 2.8, 0.006), (3.2, 2.2, 0.012), RUG)
 # long rail along the north wall
 rail(R, 0.6, 5.45, 4.4, 5.45, 1.75)
-palette = [
-    ("shirt", (0.80, 0.78, 0.72)), ("shirt", (0.12, 0.18, 0.32)), ("jacket", (0.36, 0.26, 0.17)),
-    ("dress", (0.45, 0.07, 0.10)), ("shirt", (0.58, 0.66, 0.70)), ("jacket", (0.08, 0.08, 0.09)),
-    ("dress", (0.75, 0.55, 0.36)), ("shirt", (0.90, 0.90, 0.88)), ("trouser", (0.20, 0.22, 0.25)),
-    ("trouser", (0.66, 0.58, 0.44)),
-]
-for i, (k, c) in enumerate(palette):
-    garment(R, 0.85 + i * 0.36, 5.45, 1.75, k, mat("g_n%d" % i, c), facing=math.radians(-64 - (i % 3) * 4), sample=True)
-# island: low walnut drawers with folded stacks
+# island: low walnut drawers
 box(R, (3.1, 2.8, 0.42), (1.6, 0.7, 0.84), WALNUT)
 box(R, (3.1, 2.8, 0.86), (1.66, 0.76, 0.04), mat("marble", (0.85, 0.83, 0.80), 0.2))
-stack_of_folds(R, 2.6, 2.8, 0.88, [(0.75, 0.72, 0.66), (0.2, 0.3, 0.42), (0.6, 0.15, 0.12), (0.85, 0.82, 0.76)])
-stack_of_folds(R, 3.5, 2.8, 0.88, [(0.12, 0.12, 0.13), (0.55, 0.50, 0.40), (0.30, 0.42, 0.30)])
 # open shelves on the west wall
 for k in range(4):
     box(R, (0.28, 1.9, 0.5 + k * 0.45), (0.36, 1.6, 0.03), WALNUT)
-    for j in range(3):
-        stack_of_folds(R, 0.28, 1.35 + j * 0.55, 0.515 + k * 0.45, [tuple(rng.uniform(0.15, 0.8, 3))] * (1 + (j + k) % 3))
+    for j in range(2):  # lidded storage boxes, not clothes
+        box(R, (0.28, 1.55 + j * 0.75, 0.515 + k * 0.45 + 0.11), (0.3, 0.5, 0.22), mat("box_linen", (0.70, 0.64, 0.55), 0.9))
 box(R, (0.28, 1.1, 1.2), (0.36, 0.03, 1.6), WALNUT)
 box(R, (0.28, 2.7, 1.2), (0.36, 0.03, 1.6), WALNUT)
 # full length mirror leaning on the west wall
@@ -565,11 +456,8 @@ box(R, (0.25, 3.5, 1.0), (0.02, 0.62, 1.82), MIRROR)
 # ottoman + plant
 cyl(R, (2.0, 1.4, 0), 0.38, 0.42, mat("velvet", (0.10, 0.25, 0.24), 0.8))
 plant(R, 6.5, 0.6)
-# THE DIM CORNER (north-east, far from both windows): neglected pieces
+# THE DIM CORNER (north-east, far from both windows): the visitor's unworn pieces hang here
 rail(R, 5.2, 5.5, 6.6, 5.5, 1.75, m=BRONZE)
-dim = [("kurta", (0.80, 0.42, 0.06)), ("jacket", (0.32, 0.30, 0.28)), ("dress", (0.20, 0.28, 0.24)), ("shirt", (0.55, 0.45, 0.48))]
-for i, (k, c) in enumerate(dim):
-    garment(R, 5.45 + i * 0.36, 5.5, 1.75, k, mat("g_d%d" % i, c), facing=math.radians(-60 - i * 4))
 box(R, (6.4, 4.6, 0.22), (0.5, 0.45, 0.44), mat("box_kraft", (0.55, 0.42, 0.28)))
 box(R, (6.35, 4.62, 0.58), (0.42, 0.38, 0.28), mat("box_kraft", (0.55, 0.42, 0.28)), rot_z=0.2)
 # pendant lamp (emitter) + cord
@@ -619,72 +507,31 @@ for dy in (-1.45, 0.0, 1.45):
     cyl(R, (FIG[0] - 0.4, FIG[1] + dy, 2.55), 0.05, 0.012, EMITM, kind="emit")
 
 # ----------------------------------------------------------------------------
-# THE SANGEET HALL
+# THE LOOKBOOK: a quiet gallery. Saved looks hang in frames on the north wall and the
+# week planner board sits beside them; both are drawn live in the browser, so the bake
+# only holds the room, the picture rail and the furniture.
 # ----------------------------------------------------------------------------
-R = "hall"
-# stage
-box(R, (10.0, 13.45, 0.2), (6.0, 1.9, 0.4), WALNUT)
-box(R, (10.0, 12.48, 0.2), (6.0, 0.04, 0.4), BRASS)
-box(R, (10.0, 13.6, 0.43), (5.0, 1.4, 0.06), RUG)
-# backdrop drapes (alternating rani pink and marigold), gathered
-for i in range(18):
-    c = RANI if i % 2 == 0 else mat("drape_ivory", (0.86, 0.80, 0.68))
-    x = 7.3 + i * 0.32
-    box(R, (x, 14.3, 1.65), (0.3, 0.06 + 0.04 * (i % 3), 2.5), c)
-# arch frame on the stage
-for x in (7.2, 12.8):
-    cyl(R, (x, 12.7, 0.4), 0.09, 2.3, TEAL, seg=16)
-arch = [(10 + 2.8 * math.cos(a), 12.7, 2.45 + 0.3 * math.sin(a)) for a in np.linspace(math.pi, 0, 24)]
-tube(R, arch, 0.07, TEAL, seg=10)
-beads(R, [(p[0], p[1] - 0.09, p[2] - 0.1) for p in arch], 0.05)
-
-
-def catenary(x0, x1, y, z, sag, n):
-    return [(x0 + (x1 - x0) * i / (n - 1), y, z - sag * math.sin(math.pi * i / (n - 1))) for i in range(n)]
-
-
-# marigold garlands across the hall, sagging, with jasmine strands and fairy bulbs
-for k, y in enumerate((8.3, 10.0, 11.7)):
-    pts = catenary(5.15, 14.85, y, 2.9, 0.45, 120)
-    beads(R, pts, 0.045)
-    for i in range(6, 114, 9):  # hanging strands
-        px, py, pz = pts[i]
-        L = 0.3 + 0.15 * ((i // 9) % 3)
-        beads(R, [(px, py, pz - 0.07 * j) for j in range(1, int(L / 0.07))], 0.034, jasmine=(i // 9) % 2 == 0)
-    for i in range(3, 117, 5):
-        px, py, pz = pts[i]
-        sphere(R, (px, py, pz - 0.06), 0.018, EMITM, kind="emit", sub=1)
-# swags framing the windows (west and east walls)
-for xw, ys in ((5.13, ((7.2, 8.6), (9.6, 11.0), (12.0, 13.4))), (14.87, ((7.8, 9.2), (11.2, 12.6)))):
-    for ya, yb in ys:
-        sw = [(xw, ya + (yb - ya) * i / 23, 2.85 - 0.35 * math.sin(math.pi * i / 23)) for i in range(24)]
-        beads(R, sw, 0.04)
-        for yy in (ya, yb):
-            beads(R, [(xw, yy, 2.85 - 0.075 * j) for j in range(30)], 0.035, jasmine=False)
-# low gaddi seating along the east and west walls
-for side_x, d in ((5.55, 1), (14.45, -1)):
-    for j in range(3):
-        y = 7.3 + j * 1.9
-        box(R, (side_x, y + 0.6, 0.15), (0.8, 1.5, 0.3), mat("gaddi", (0.92, 0.88, 0.78)))
-        for c in range(3):
-            cyl(R, (side_x - d * 0.22, y + 0.15 + c * 0.45, 0.3), 0.14, 0.32, RANI if c % 2 else TEAL, seg=14)
-# brass urli with floating diyas at the centre
-lathe(R, (10.0, 9.6, 0.0), [(0.0, 0.0), (0.4, 0.02), (0.55, 0.1), (0.62, 0.22), (0.6, 0.24)], BRASS)
-box(R, (10.0, 9.6, 0.2), (0.9, 0.9, 0.001), mat("water", (0.05, 0.12, 0.12), 0.05))
-for k in range(7):
-    a = 2 * math.pi * k / 7
-    sphere(R, (10.0 + 0.32 * math.cos(a), 9.6 + 0.32 * math.sin(a), 0.24), 0.022, EMITM, kind="emit", sub=1)
-# petal ring on floor
-for k in range(60):
-    a = 2 * math.pi * k / 60
-    box(R, (10.0 + 1.05 * math.cos(a), 9.6 + 1.05 * math.sin(a), 0.006), (0.12, 0.06, 0.008), MARIGOLD if k % 3 else RANI, rot_z=a)
-# hanging brass lanterns
-for x, y in ((7.4, 8.2), (12.6, 8.2), (7.4, 11.4), (12.6, 11.4)):
-    tube(R, [(x, y, H), (x, y, 2.35)], 0.006, BRASS, seg=4)
-    lathe(R, (x, y, 1.95), [(0.0, 0.0), (0.12, 0.04), (0.16, 0.2), (0.12, 0.36), (0.04, 0.42), (0.0, 0.44)], BRASS)
-    sphere(R, (x, y, 2.12), 0.075, EMITM, kind="emit")
-plant(R, 5.6, 6.5, 1.4)
-plant(R, 14.4, 6.5, 1.4)
+R = "lookbook"
+# picture rail and a slim brass gallery light bar above the frames
+box(R, (10.0, 14.40, 2.42), (9.6, 0.03, 0.04), WALNUT)
+tube(R, [(8.8, 14.15, 2.62), (14.2, 14.15, 2.62)], 0.012, BRASS)
+for x in (8.8, 14.2):
+    tube(R, [(x, 14.42, 2.62), (x, 14.15, 2.62)], 0.008, BRASS)
+# planner board backing (linen pinboard)
+box(R, (7.05, 14.40, 1.45), (2.7, 0.03, 1.5), mat("pinboard", (0.62, 0.52, 0.40), 0.95))
+box(R, (7.05, 14.41, 1.45), (2.78, 0.02, 1.58), WALNUT)
+# long low bench facing the wall, and a reading table with stacked books
+box(R, (10.6, 11.6, 0.42), (2.6, 0.48, 0.05), OAK)
+for x in (9.5, 11.7):
+    box(R, (x, 11.6, 0.2), (0.06, 0.4, 0.4), WALNUT)
+box(R, (6.2, 9.4, 0.72), (1.1, 0.7, 0.04), WALNUT)
+for px, py in ((5.75, 9.15), (6.65, 9.15), (5.75, 9.65), (6.65, 9.65)):
+    cyl(R, (px, py, 0), 0.02, 0.7, BRASS, seg=10)
+for i, c in enumerate([(0.15, 0.17, 0.2), (0.72, 0.68, 0.6), (0.45, 0.2, 0.15)]):
+    box(R, (6.1, 9.4, 0.76 + i * 0.035), (0.32 - i * 0.03, 0.24, 0.032), mat("book%d" % i, c), rot_z=0.1 * i)
+box(R, (10.0, 10.2, 0.006), (4.2, 2.8, 0.012), RUG)
+plant(R, 5.6, 13.9, 1.5)
+plant(R, 14.4, 6.6, 1.3)
 
 # ----------------------------------------------------------------------------
 # GROUND (catches the long sunset shadow; fades out in the browser)
@@ -743,12 +590,9 @@ for dy in (-1.45, 0.0, 1.45):
     add_light("SPOT", "spot%.1f" % dy, (FIG[0] - 0.4, FIG[1] + dy, 2.5), 120 if dy == 0 else 70, WARM,
               rot=Euler((math.radians(15), 0, math.radians(-90))))
 add_light("AREA", "atelier_fill", (10.5, 3.0, 2.95), 120, (1.0, 0.82, 0.62), size=2.5)
-for x, y in ((7.4, 8.2), (12.6, 8.2), (7.4, 11.4), (12.6, 11.4)):
-    add_light("POINT", "lantern", (x, y, 2.1), 50, (1.0, 0.72, 0.45)).data.shadow_soft_size = 0.1
-add_light("POINT", "urli", (10.0, 9.6, 0.45), 25, (1.0, 0.55, 0.22)).data.shadow_soft_size = 0.3
-add_light("AREA", "stage_wash", (10.0, 11.8, 2.9), 140, (1.0, 0.82, 0.64), size=3.0)
-for y in (8.3, 10.0, 11.7):
-    add_light("AREA", "garland", (10.0, y, 2.4), 30, (1.0, 0.78, 0.55), size=1.0)
+# lookbook: soft gallery wash on the frame wall and a warm ceiling fill
+add_light("AREA", "gallery_wash", (11.5, 13.2, 2.9), 160, (1.0, 0.86, 0.70), size=3.5, rot=Euler((math.radians(-35), 0, 0)))
+add_light("AREA", "lookbook_fill", (9.5, 9.5, 2.95), 110, (1.0, 0.82, 0.62), size=3.0)
 
 # ----------------------------------------------------------------------------
 # render settings
@@ -883,23 +727,7 @@ def blur_inside(arr, mask, r=1):
     return np.where(m > 0, out, arr)
 
 
-def build_place(room):
-    """Join the sample garments, colour them per vertex from their materials, keep them out of the bake."""
-    if not place[room]:
-        return None
-    for ob in place[room]:
-        col = ob.data.materials[0].node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value
-        attr = ob.data.color_attributes.new("Col", "BYTE_COLOR", "CORNER")
-        for d in attr.data:
-            d.color = (col[0], col[1], col[2], 1.0)
-    ob = join(place[room], "PLACE_" + room)
-    ob.data.color_attributes.active_color = ob.data.color_attributes["Col"]
-    ob.hide_render = True
-    return ob
-
-
 for room in ROOMS:
-    build_place(room)
     objs = parts[room]
     main = join(objs, "BAKE_" + room)
     cap = split_caps(main, room)
@@ -907,7 +735,6 @@ for room in ROOMS:
         extra = join(caps[room] + ([cap] if cap else []), "CAP_" + room)
         cap = extra
     em = join(emit[room], "EMIT_" + room) if emit[room] else None
-    build_beads(room)
     if cap:
         cap.hide_render = True
     if em:
@@ -975,7 +802,7 @@ for o in bake_only:
 for room in ROOMS:
     if ONLY and room not in ONLY:
         continue
-    objs = [bpy.data.objects.get(n + room) for n in ("BAKE_", "CAP_", "EMIT_", "BEADS_", "CEIL_", "PLACE_")]
+    objs = [bpy.data.objects.get(n + room) for n in ("BAKE_", "CAP_", "EMIT_", "CEIL_")]
     objs = [o for o in objs if o]
     bpy.ops.object.select_all(action="DESELECT")
     for o in objs:

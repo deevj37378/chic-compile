@@ -6,7 +6,7 @@ Every asset and library used by Chic Compile, with its source and licence.
 
 | Asset | Source | Licence |
 | --- | --- | --- |
-| Living Closet, Atelier, Sangeet Hall, ground (`public/rooms/*`) | Modelled, lit and baked for this project by `blender/build_rooms.py` (procedural geometry and materials, no imported models or textures) | CC0 (this project) |
+| Closet, Atelier, Lookbook, ground (`public/rooms/*`) | Modelled, lit and baked for this project by `blender/build_rooms.py` (procedural geometry and materials, no imported models or textures) | CC0 (this project) |
 
 ## People
 

@@ -6,7 +6,7 @@ import * as THREE from "three";
  * X east / Y north; three.js z = -blenderY.
  */
 
-export type StopId = "hero" | "plan" | "closet" | "atelier" | "hall";
+export type StopId = "hero" | "plan" | "closet" | "atelier" | "lookbook";
 
 export interface Stop {
   id: StopId;
@@ -24,29 +24,29 @@ export const STOPS: Stop[] = [
     label: "Plan",
     index: "00",
     title: "Your home, roof off",
-    body: "Three rooms. One forgotten kurta. Scroll to walk through.",
+    body: "Three rooms: your closet, the Atelier where you try things on, and the Lookbook. Scroll to walk through.",
   },
   {
     id: "closet",
     label: "Closet",
     index: "01",
     title: "The Living Closet",
-    body: "Everything you own hangs here. The pieces you never wear drift to the dim corner, where the agent goes looking first.",
+    body: "Everything you own hangs here, grouped by type. Pieces you have not worn in 90 days move to the dim corner.",
   },
   {
     id: "atelier",
     label: "Atelier",
     index: "02",
     title: "The Atelier",
-    body: "A life-size you on the plinth. The designer will try three versions of one piece: safe, elevated and bold.",
-    note: "Sample figure · AI-generated visualisation, not a fit guarantee",
+    body: "A life-size you, wearing the outfit you are planning. Turn around, change a piece, and talk it through with the stylist.",
+    note: "Try-on images are AI-generated visualisations, not proof of fit",
   },
   {
-    id: "hall",
-    label: "Sangeet",
+    id: "lookbook",
+    label: "Lookbook",
     index: "03",
-    title: "The Sangeet Hall",
-    body: "See the winning look where you will actually wear it, under marigolds and lantern light.",
+    title: "The Lookbook",
+    body: "Saved looks hang here in frames, with your week planned on the board beside them. Pick a look to wear it again in the Atelier.",
   },
 ];
 

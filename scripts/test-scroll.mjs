@@ -45,7 +45,7 @@ for (const kind of ["desktop", "mobile"]) {
   // dot click
   await pg.locator(".dot").nth(4).click();
   await pg.waitForTimeout(3000);
-  ok(Math.abs((await state()).p - 4) < 0.01, `${kind}: dot click glides to the hall`);
+  ok(Math.abs((await state()).p - 4) < 0.01, `${kind}: dot click glides to the Lookbook`);
   // wheel / touch: small gesture should move a little and stay
   if (kind === "desktop") {
     await pg.mouse.move(700, 400);

@@ -4,30 +4,10 @@ import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { cameraAt, FIGURE_FACING, FIGURE_POS, SAMPLE_FIGURE, sceneAt } from "@/lib/tour";
 import { currentP, tour } from "@/lib/progress";
 import { Figure } from "./Figure";
 import { ClosetRail } from "./ClosetRail";
-import { listGarments, onClosetChange } from "@/lib/closet/db";
-
-/** Sample garments on the closet rail, shown only while the visitor's closet is empty. */
-const samples = new Set<THREE.Object3D>();
-let ownsClothes = false;
-function syncSamples() {
-  samples.forEach((o) => (o.visible = !ownsClothes));
-}
-if (typeof window !== "undefined") {
-  const check = () =>
-    listGarments()
-      .then((g) => {
-        ownsClothes = g.length > 0;
-        syncSamples();
-      })
-      .catch(() => {});
-  check();
-  onClosetChange(check);
-}
 
 /* -------------------------------------------------------------------------- */
 /* shared uniforms                                                             */
@@ -40,34 +20,6 @@ const shared = {
 };
 
 const STUDIO = new THREE.Color("#ece7df");
-
-/** Flowers are too small and too many to bake; light them with a warm hemisphere. */
-const beadMaterial = new THREE.ShaderMaterial({
-  vertexColors: true,
-  uniforms: { uColour: shared.uColour, uExposure: shared.uExposure, uClay: shared.uClay },
-  vertexShader: /* glsl */ `
-    varying vec3 vN;
-    varying vec3 vCol;
-    void main() {
-      vN = normalize(mat3(modelMatrix) * normal);
-      vCol = vec3(color.rgb);
-      gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
-    }`,
-  fragmentShader: /* glsl */ `
-    uniform float uColour;
-    uniform float uExposure;
-    uniform vec3 uClay;
-    varying vec3 vN;
-    varying vec3 vCol;
-    void main() {
-      float up = vN.y * 0.5 + 0.5;
-      vec3 light = mix(vec3(0.30, 0.16, 0.08), vec3(1.15, 0.95, 0.72), up);
-      vec3 base = mix(uClay, vCol, uColour);
-      gl_FragColor = vec4(base * light * uExposure, 1.0);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-    }`,
-});
 
 const roomVert = /* glsl */ `
   varying vec2 vUv;
@@ -115,7 +67,7 @@ const roomFrag = /* glsl */ `
   }
 `;
 
-type RoomName = "closet" | "atelier" | "hall" | "ground";
+type RoomName = "closet" | "atelier" | "lookbook" | "ground";
 /** bump after re-baking rooms, so browsers do not keep the cached files */
 const ROOMS_V = "?v=2026-12-23";
 
@@ -211,19 +163,6 @@ function BakedRoom({ name, hiFrom }: { name: RoomName; hiFrom: number }) {
       }
       else if (o.name.startsWith("CAP_")) m.material = cap;
       else if (o.name.startsWith("EMIT_")) m.material = glow;
-      else if (o.name.startsWith("PLACE_")) {
-        // flat-shaded vertex-coloured garments
-        m.geometry = m.geometry.toNonIndexed();
-        m.geometry.computeVertexNormals();
-        m.material = beadMaterial;
-        samples.add(m);
-        m.visible = !ownsClothes;
-      }
-      else if (o.name.startsWith("BEADS_")) {
-        m.geometry = mergeVertices(m.geometry);
-        m.geometry.computeVertexNormals();
-        m.material = beadMaterial;
-      }
       m.frustumCulled = true;
     });
     if (name === "ground") root.renderOrder = -1;
@@ -384,7 +323,7 @@ export default function Scene({ onReady }: { onReady: () => void }) {
         <BakedRoom name="ground" hiFrom={0} />
         <BakedRoom name="closet" hiFrom={1.1} />
         <BakedRoom name="atelier" hiFrom={1.9} />
-        <BakedRoom name="hall" hiFrom={2.8} />
+        <BakedRoom name="lookbook" hiFrom={2.8} />
         <Ready onReady={onReady} />
       </Suspense>
       {showFigure && <ClosetRail />}
