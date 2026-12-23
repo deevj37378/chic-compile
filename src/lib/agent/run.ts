@@ -3,8 +3,10 @@
  * tools the model asks for against the visitor's own data, return the results, repeat
  * until the model answers in words. Can be cancelled at any time.
  */
+import { localiseReset } from "@/lib/reset";
 import { checkText, SAFE_REPLY } from "../safety/text";
 import { DECLARATIONS } from "./decls";
+import type { Product } from "../shops/types";
 import { memoryText, runTool, type OptionCard, type ToolContext } from "./tools";
 
 interface Part {
@@ -24,6 +26,7 @@ export type AgentEvent =
   | { type: "progress"; text: string }
   | { type: "say"; text: string }
   | { type: "options"; cards: OptionCard[] }
+  | { type: "products"; products: Product[] }
   | { type: "tool"; name: string; ok: boolean }
   | { type: "error"; text: string; retry: boolean };
 
@@ -44,6 +47,8 @@ function progressFor(name: string, args: Record<string, unknown>): string {
       return "Swapping a piece";
     case "design_versions":
       return "The designer is reworking the look";
+    case "search_shops":
+      return `Looking in the shops for ${String(args.query ?? "that")}`;
     case "go_to_room":
       return `Going to the ${args.room}`;
     default:
@@ -51,12 +56,18 @@ function progressFor(name: string, args: Record<string, unknown>): string {
   }
 }
 
+/** Sounds and fillers that are not requests. */
+export const isFiller = (t: string) => /^\s*(m+h*m+|hm+|h+m+|uh+|um+|ah+|oh+|ok(ay)?|k+|yeah|yep|yes|no|nah|haan|ha+|han|hmm+|achha|acha|theek hai|right|cool|nice|great)\s*[.!?…]*\s*$/i.test(t);
+
 export class StylistConversation {
   contents: Content[] = [];
   private ctrl: AbortController | null = null;
   busy = false;
 
-  constructor(private ui: Omit<ToolContext, "progress" | "showOptions" | "signal"> & { onEvent: (e: AgentEvent) => void; scene: () => Promise<string>; snapshot: () => string | null }) {}
+  private ui: Omit<ToolContext, "progress" | "showOptions" | "signal"> & { onEvent: (e: AgentEvent) => void; scene: () => Promise<string>; snapshot: () => string | null };
+  constructor(ui: Omit<ToolContext, "progress" | "showOptions" | "signal"> & { onEvent: (e: AgentEvent) => void; scene: () => Promise<string>; snapshot: () => string | null }) {
+    this.ui = ui;
+  }
 
   cancel() {
     this.ctrl?.abort();
@@ -72,6 +83,11 @@ export class StylistConversation {
     // nobody is ever shown undressed: refused here, no model and no tool
     if (checkText(text).blocked) {
       this.ui.onEvent({ type: "say", text: SAFE_REPLY });
+      return;
+    }
+    // a bare sound ("mhm", "ok") is not a request: no model call, no tool, no long answer
+    if (isFiller(text)) {
+      this.ui.onEvent({ type: "say", text: "I'm here when you're ready." });
       return;
     }
     this.ctrl = new AbortController();
@@ -90,6 +106,7 @@ export class StylistConversation {
       confirm: this.ui.confirm,
       progress: (t) => emit({ type: "progress", text: t }),
       showOptions: (cards) => emit({ type: "options", cards }),
+      showProducts: (products) => emit({ type: "products", products }),
       signal,
     };
     try {
@@ -103,7 +120,7 @@ export class StylistConversation {
         });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) {
-          emit({ type: "error", text: j.error ?? `The stylist could not answer (${r.status}).`, retry: r.status >= 500 || r.status === 429 || r.status === 0 });
+          emit({ type: "error", text: localiseReset(j.error ?? `The stylist could not answer (${r.status}).`, j.resetAt), retry: r.status >= 500 || r.status === 429 || r.status === 0 });
           this.contents.pop();
           return;
         }

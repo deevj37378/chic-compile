@@ -5,6 +5,8 @@ import { listGarments } from "@/lib/closet/db";
 import { StylistConversation, type AgentEvent } from "@/lib/agent/run";
 import { LiveSession, type LiveEvent } from "@/lib/agent/live";
 import { memoryText, runTool, type OptionCard } from "@/lib/agent/tools";
+import type { Product } from "@/lib/shops/types";
+import { ProductCards } from "./ProductCards";
 import { getApp, setApp, subscribeApp, useApp } from "@/lib/app/state";
 import { wearOutfit } from "@/lib/app/outfit";
 import { captureView } from "./sceneBridge";
@@ -14,6 +16,7 @@ interface Msg {
   who: "you" | "stylist" | "system";
   text: string;
   cards?: OptionCard[];
+  products?: Product[];
   error?: boolean;
   retry?: string;
 }
@@ -63,6 +66,7 @@ export function Stylist() {
         if (e.type === "progress") setProgress(e.text);
         if (e.type === "say") push({ who: "stylist", text: e.text });
         if (e.type === "options") push({ who: "stylist", text: "", cards: e.cards });
+        if (e.type === "products") push({ who: "stylist", text: "", products: e.products });
         if (e.type === "error") push({ who: "system", text: e.text, error: true });
       },
     });
@@ -124,6 +128,7 @@ export function Stylist() {
     const s = new LiveSession({
       confirm,
       showOptions: (cards) => push({ who: "stylist", text: "", cards }),
+      showProducts: (products) => push({ who: "stylist", text: "", products }),
       memory: memoryText,
       scene: sceneText,
       onEvent: (e: LiveEvent) => {
@@ -195,7 +200,9 @@ export function Stylist() {
                 </div>
               )}
               {msgs.map((m) =>
-                m.cards ? (
+                m.products ? (
+                  <ProductCards key={m.id} products={m.products} confirm={confirm} onResult={(text, error) => push({ who: "system", text, error })} />
+                ) : m.cards ? (
                   <div key={m.id} className="option-cards">
                     {m.cards.map((c, i) => (
                       <article key={i} className="option-card">

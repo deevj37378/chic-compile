@@ -3,11 +3,13 @@
  * actually happened, so the model can never claim an action that did not occur.
  * Shared by the text stylist (agent loop) and the live voice session.
  */
+import { isAccessory } from "../closet/types";
+import type { Product } from "../shops/types";
 import { all, getMeta, listGarments, put, setMeta, del, updateGarment } from "../closet/db";
 import { TYPE_LABEL, AVAILABILITY, AVAILABILITY_LABEL, type Garment } from "../closet/types";
 import type { DayPlan, Look, Memory, Settings } from "../model";
 import { LIGHTING_LABEL, type Lighting } from "../model";
-import { combinations, gaps, neglectedFirst, outfitKey, packTrip, planWeek, SLOT_OF, wearStats, type Need, type Outfit } from "../outfits/rules";
+import { today as localToday, combinations, gaps, neglectedFirst, outfitKey, packTrip, planWeek, SLOT_OF, wearStats, type Need, type Outfit } from "../outfits/rules";
 import { getApp, setApp } from "../app/state";
 import { clearOutfit, listLooks, markWorn, planDay, saveLook, wearLook, wearOutfit } from "../app/outfit";
 import { describe, findPlace, forecast, type DayWeather, type Place } from "../weather";
@@ -22,6 +24,8 @@ export interface ToolContext {
   confirm: (question: string) => Promise<boolean>;
   /** show outfit option cards in the conversation */
   showOptions: (opts: OptionCard[]) => void;
+  /** show real shop products as cards */
+  showProducts?: (products: Product[]) => void;
   /** a short line of progress, like "Checking Friday's weather" */
   progress: (text: string) => void;
   signal?: AbortSignal;
@@ -36,8 +40,18 @@ export interface OptionCard {
 
 /* --------------------------------- helpers --------------------------------- */
 
+/** Exact counts by type ("Shirt": 4), with unavailable pieces counted separately. */
+export function closetCounts(items: Garment[]) {
+  const out: Record<string, number> = {};
+  for (const g of items) {
+    const k = TYPE_LABEL[g.type] + ((g.status ?? "available") === "available" ? "" : ` (${AVAILABILITY_LABEL[g.status!].toLowerCase()})`);
+    out[k] = (out[k] ?? 0) + 1;
+  }
+  return out;
+}
+
 const ROOMS: Record<string, number> = { closet: 2, atelier: 3, lookbook: 4 };
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localToday();
 
 function brief(g: Garment) {
   const w = wearStats(g);
@@ -126,6 +140,9 @@ export async function runTool(name: string, args: Json, ctx: ToolContext): Promi
         lighting: LIGHTING_LABEL[s.lighting],
         tryons_left_today: s.quota?.remaining.tryon ?? "unknown",
         closet_size: closet.filter((g) => !g.wishlist).length,
+        // exact counts, so the stylist never estimates
+        closet_by_type: closetCounts(closet.filter((g) => !g.wishlist)),
+        not_owned_trying: closet.filter((g) => g.wishlist).length,
         city: st.city?.name ?? "not set",
         dress_style: st.dressStyle ?? "not asked yet",
       };
@@ -135,6 +152,29 @@ export async function runTool(name: string, args: Json, ctx: ToolContext): Promi
       if (i === undefined) return { ok: false, error: "Unknown room." };
       window.dispatchEvent(new CustomEvent("app:goto", { detail: i }));
       return { ok: true, room: a.room };
+    }
+    case "search_shops": {
+      ctx.progress(`Looking in the shops for ${String(a.query ?? a.type ?? "that")}`);
+      const { searchShops } = await import("../shops/client");
+      const r = await searchShops({ q: String(a.query ?? ""), type: a.type ? String(a.type) : undefined, colour: a.colour ? String(a.colour) : undefined, formality: a.formality ? String(a.formality) : undefined, gender: a.gender === "men" || a.gender === "women" ? a.gender : undefined, size: a.size ? String(a.size) : undefined, maxPrice: Number(a.max_price) > 0 ? Number(a.max_price) : undefined });
+      if (r.refused) return { ok: false, error: "refused", say: SAFE_REPLY };
+      if (r.error) return { ok: false, error: r.error };
+      if (!r.products.length) return { ok: true, products: [], note: "Nothing suitable was found in the listed shops. Say so plainly, and offer the other route: paste a product link or a screenshot (Closet → Thinking of buying). Never invent a product." };
+      ctx.showProducts?.(r.products);
+      return { ok: true, shown: r.products.length, products: r.products.map((p) => ({ product_id: p.id, title: p.title, shop: p.shop, price: `₹${p.price}`, pieces: p.pieces, type: p.type })), note: "Cards are shown with photo, price, shop and stock. The first is the best match: if the visitor says 'try that on', use try_product with it." };
+    }
+    case "try_product": {
+      const { lastProducts, seeItOnMe } = await import("../shops/client");
+      const p = lastProducts.find((x) => x.id === a.product_id) ?? (a.product_id ? undefined : lastProducts[0]);
+      if (!p) return { ok: false, error: "That product is not in the last list shown. Search again first." };
+      return { ...(await seeItOnMe(p, ctx.confirm)) } as Json;
+    }
+    case "open_wardrobe": {
+      const which = a.which === "accessories" ? "accessories" : "clothes";
+      if (getApp().stop !== 2) window.dispatchEvent(new CustomEvent("app:goto", { detail: 2 }));
+      const { openWardrobe } = await import("@/components/Wardrobe");
+      window.setTimeout(() => openWardrobe(which), getApp().stop !== 2 ? 1200 : 0);
+      return { ok: true, opened: which === "accessories" ? "the accessories cupboard" : "the wardrobe" };
     }
     case "turn_figure": {
       const want = Math.max(-180, Math.min(180, Number(a.degrees) || 0));
@@ -194,7 +234,15 @@ export async function runTool(name: string, args: Json, ctx: ToolContext): Promi
         const all2 = combinations(owned, { ...need, weather: undefined, formality: undefined });
         return { ok: false, weather, unavailable_pieces: unavailable, error: all2.length ? "No combination of the available clothes suits this occasion and weather. Say why plainly and suggest the closest option or what is missing." : "The available clothes cannot make a full outfit (they need a top and a bottom, or a one-piece)." };
       }
-      return { ok: true, weather, unavailable_pieces: unavailable.length ? unavailable : undefined, candidates: list.slice(0, 12).map((o) => fmtOutfit(o, byId)), total_valid: list.length };
+      // accessories from their own cupboard that suit the occasion (shown beside the figure)
+      const rank = { casual: 0, "smart-casual": 1, formal: 2, festive: 2 } as const;
+      const want = a.formality ? rank[a.formality as keyof typeof rank] ?? 1 : null;
+      const accessories = owned
+        .filter((g) => isAccessory(g.type) && (g.status ?? "available") === "available" && !g.needsPhoto)
+        .filter((g) => want === null || Math.abs(rank[g.formality] - want) <= 1)
+        .slice(0, 8)
+        .map((g) => ({ id: g.id, name: g.name, type: g.type, colour: g.colour, formality: g.formality }));
+      return { ok: true, weather, unavailable_pieces: unavailable.length ? unavailable : undefined, candidates: list.slice(0, 12).map((o) => fmtOutfit(o, byId)), total_valid: list.length, accessories: accessories.length ? accessories : undefined };
     }
     case "show_outfit_options": {
       const closet = new Map((await listGarments()).map((g) => [g.id, g]));
@@ -438,12 +486,30 @@ export function designVersions(baseIds: string[], closet: Garment[]) {
   const elevated =
     swapIn((g) => rank[g.formality] * 2 + (g.pattern && /plain|solid/i.test(g.pattern) ? 0.5 : 0), "a sharper piece") ??
     (!hasOuter && outer.length ? { ids: [...baseIds, outer.sort((x, y) => rank[y.formality] - rank[x.formality])[0].id], change: `adds a layer: ${outer[0].name}`, gain: 1 } : null);
-  const bold = swapIn((g) => sat(g.colourHex) * 3 + (g.pattern && !/plain|solid/i.test(g.pattern) ? 1 : 0), "more colour or pattern");
+  const accessories = avail.filter((g) => isAccessory(g.type) && !g.needsPhoto && !baseIds.includes(g.id));
+  const topRank = Math.max(...base.map((g) => rank[g.formality]));
+  const elevatedAcc = accessories.filter((g) => rank[g.formality] >= topRank && ["watch", "belt", "bag", "tie"].includes(g.type))[0];
+  const elevated2 =
+    elevated ??
+    (elevatedAcc ? { ids: [...baseIds, elevatedAcc.id], change: `adds a polished finish: ${elevatedAcc.name}`, gain: 1 } : null);
+  let bold = swapIn((g) => sat(g.colourHex) * 3 + (g.pattern && !/plain|solid/i.test(g.pattern) ? 1 : 0), "more colour or pattern");
+  if (bold && elevated2 && bold.ids.join() === elevated2.ids.join()) bold = null;
+  const boldAcc = accessories.filter((g) => ["scarf", "jewellery", "sunglasses", "hat", "bag"].includes(g.type)).sort((x, y) => sat(y.colourHex) - sat(x.colourHex))[0];
+  const boldOuter = outer.filter((g) => sat(g.colourHex) > 0.35)[0];
+  const bold2 =
+    bold ??
+    (boldAcc ? { ids: [...baseIds, boldAcc.id], change: `adds a statement: ${boldAcc.name}`, gain: 1 } : !hasOuter && boldOuter ? { ids: [...baseIds, boldOuter.id], change: `adds a colourful layer: ${boldOuter.name}`, gain: 1 } : null);
   const fmt = (ids: string[]) => ids.map((id) => ({ id, name: byId.get(id)?.name }));
+  const main = base.find((g) => SLOT_OF[g.type] === "top" || SLOT_OF[g.type] === "onePiece") ?? base[0];
+  // always three versions: when the closet has no piece for one, it is a styling change plus a real-shop idea
   return {
     safe: { garment_ids: baseIds, pieces: fmt(baseIds), change: "as it is: the dependable version" },
-    elevated: elevated ? { garment_ids: elevated.ids, pieces: fmt(elevated.ids), change: elevated.change } : { unavailable: "No dressier piece in the same role is available in the closet." },
-    bold: bold ? { garment_ids: bold.ids, pieces: fmt(bold.ids), change: bold.change } : { unavailable: "No more colourful or patterned piece in the same role is available." },
+    elevated: elevated2
+      ? { garment_ids: elevated2.ids, pieces: fmt(elevated2.ids), change: elevated2.change }
+      : { garment_ids: baseIds, pieces: fmt(baseIds), change: `same pieces, styled sharper: tuck in the ${main.name.toLowerCase()}, neat cuffs, plain shoes`, shop_idea: { query: `${topRank >= 2 ? "tailored" : "smart"} blazer`, why: "Nothing dressier in the same role is in the closet; search_shops can show real ones." } },
+    bold: bold2
+      ? { garment_ids: bold2.ids, pieces: fmt(bold2.ids), change: bold2.change }
+      : { garment_ids: baseIds, pieces: fmt(baseIds), change: "same pieces, worn with intent: sleeves pushed up, one striking colour near the face", shop_idea: { query: `${["rust", "emerald", "cobalt"][baseIds.length % 3]} ${main.type === "shirt" || main.type === "top" ? "scarf" : "jacket"}`, why: "Nothing more colourful in the same role is in the closet; search_shops can show real ones." } },
   };
 }
 

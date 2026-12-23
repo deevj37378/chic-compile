@@ -48,3 +48,27 @@ test("image checks fail closed when they cannot run", async () => {
   const named = await checkGarment(img, "Lace bralette");
   assert.equal(named.ok, false);
 });
+
+test("the stylist gets exact closet counts by type", async () => {
+  const { closetCounts } = await import("../../src/lib/agent/tools.ts");
+  const g = (type: string, status?: string) => ({ type, status }) as never;
+  assert.deepEqual(closetCounts([g("shirt"), g("shirt"), g("shirt", "laundry"), g("jeans"), g("belt")]), { Shirt: 2, "Shirt (in the laundry)": 1, Jeans: 1, Belt: 1 });
+});
+
+test("bare sounds are not requests", async () => {
+  const { isFiller } = await import("../../src/lib/agent/run.ts");
+  for (const t of ["Mhm", "mmhmm", "hmm", "Ok.", "yeah", "haan", "uh", "k"]) assert.equal(isFiller(t), true, t);
+  for (const t of ["ok, plan my week", "yes please try it on", "what should I wear", "hmm what about the navy one"]) assert.equal(isFiller(t), false, t);
+});
+
+test("the designer always gives safe, elevated and bold", async () => {
+  const { designVersions } = await import("../../src/lib/agent/tools.ts");
+  const g = (id: string, type: string, formality = "casual", colourHex = "#888888", pattern = "") => ({ id, name: id, type, formality, colourHex, pattern, status: "available" }) as never;
+  // a tiny closet with nothing dressier or bolder: still three versions
+  const r = designVersions(["tee", "jeans"], [g("tee", "tshirt"), g("jeans", "jeans")]) as Record<string, { garment_ids: string[]; change: string }>;
+  for (const k of ["safe", "elevated", "bold"]) assert.ok(r[k]?.garment_ids?.length && r[k].change, k);
+  // with a blazer and a red scarf: real swaps
+  const r2 = designVersions(["tee", "jeans"], [g("tee", "tshirt"), g("jeans", "jeans"), g("blazer", "jacket", "formal"), g("scarf", "scarf", "casual", "#cc2222")]) as Record<string, { garment_ids: string[] }>;
+  assert.ok(r2.elevated.garment_ids.includes("blazer"));
+  assert.ok(r2.bold.garment_ids.includes("scarf"));
+});
