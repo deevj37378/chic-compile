@@ -25,6 +25,7 @@ For each item give:
   "partial" = part of it is hidden, folded, cut off by the photo edge or covered by another item;
   "crowded" = it hangs or lies among other clothes so a crop would also show neighbours or a hanger in front of it.
 - issue: when visibility is not "clear", say in a few words what is wrong ("only the sleeve shows", "other shirts overlap it")
+- worn: true if a person in the photo is wearing or holding it
 - restricted: true for underwear, bras, lingerie, swimwear (including swim trunks and board shorts made for swimming) and see-through garments (they are never added), else false
 If there is no clothing, return an empty list.
 ${IMAGE_SAFETY}`;
@@ -50,6 +51,7 @@ const SCHEMA = {
           visibility: { type: "STRING", enum: ["clear", "partial", "crowded"] },
           issue: { type: "STRING" },
           restricted: { type: "BOOLEAN" },
+          worn: { type: "BOOLEAN" },
         },
         required: ["box_2d", "name", "type", "colour", "colourHex", "pattern", "formality", "season", "visibility"],
       },
@@ -58,7 +60,7 @@ const SCHEMA = {
   required: ["items"],
 };
 
-type Raw = { box_2d?: number[]; name?: string; type?: string; colour?: string; colourHex?: string; pattern?: string; formality?: string; season?: string; fabric?: string; warmth?: number; visibility?: string; issue?: string; restricted?: boolean };
+type Raw = { box_2d?: number[]; name?: string; type?: string; colour?: string; colourHex?: string; pattern?: string; formality?: string; season?: string; fabric?: string; warmth?: number; visibility?: string; issue?: string; restricted?: boolean; worn?: boolean };
 
 /** Nobody is ever shown undressed: underwear, swimwear and see-through items are not added. */
 const isRestricted = (r: Raw) => r.restricted === true || blockedGarmentName(`${r.name ?? ""} ${r.type ?? ""}`);
@@ -84,6 +86,7 @@ function clean(items: Raw[]): DetectedItem[] {
       warmth: Math.min(5, Math.max(1, Math.round(Number(r.warmth) || 3))),
       visibility: r.visibility === "partial" || r.visibility === "crowded" ? r.visibility : "clear",
       issue: String(r.issue ?? "").slice(0, 80),
+      worn: r.worn === true,
     });
   }
   return out;

@@ -16,6 +16,13 @@ export const GARMENT_TYPES = [
   "dupatta",
   "shoes",
   "bag",
+  "belt",
+  "watch",
+  "jewellery",
+  "sunglasses",
+  "hat",
+  "scarf",
+  "tie",
   "accessory",
   "other",
 ] as const;
@@ -39,6 +46,13 @@ export const TYPE_LABEL: Record<GarmentType, string> = {
   dupatta: "Dupatta",
   shoes: "Shoes",
   bag: "Bag",
+  belt: "Belt",
+  watch: "Watch",
+  jewellery: "Jewellery",
+  sunglasses: "Sunglasses",
+  hat: "Hat",
+  scarf: "Scarf",
+  tie: "Tie",
   accessory: "Accessory",
   other: "Other",
 };
@@ -63,6 +77,8 @@ export interface DetectedItem {
   /** how usable the crop is: "clear" crops are ticked by default, others ask for a separate photo */
   visibility: "clear" | "partial" | "crowded";
   issue: string;
+  /** worn by a person in the photo */
+  worn?: boolean;
 }
 
 export const AVAILABILITY = ["available", "laundry", "repair", "unavailable"] as const;
@@ -76,6 +92,12 @@ export const AVAILABILITY_LABEL: Record<Availability, string> = {
 
 /** A garment saved in the browser. */
 export interface Garment extends Omit<DetectedItem, "box" | "visibility" | "issue"> {
+  /** the saved picture shows a face or skin, or is not just this item: ask for a separate photo */
+  needsPhoto?: boolean;
+  /** cut from a photo of someone wearing it: parts may be hidden, so it is not used for try-on */
+  fromWorn?: boolean;
+  /** a real product from a shop, kept as "Not owned: trying" */
+  shop?: { productId: string; name: string; url: string; price: number; pieces: number };
   id: string;
   /** cut-out image, transparent background (WebP or PNG) */
   image: Blob;
@@ -114,8 +136,13 @@ export function normaliseType(t: string): GarmentType {
   if (["hoodie", "cardigan", "jumper", "sweatshirt"].includes(s)) return "sweater";
   if (["blazer"].includes(s)) return "jacket";
   if (["sari"].includes(s)) return "saree";
-  if (["handbag", "purse", "backpack", "tote"].includes(s)) return "bag";
-  if (["hat", "cap", "scarf", "belt", "jewellery", "jewelry", "watch", "sunglasses"].includes(s)) return "accessory";
+  if (["handbag", "purse", "backpack", "tote", "clutch", "wallet"].includes(s)) return "bag";
+  if (["cap", "beanie", "turban", "pagdi"].includes(s)) return "hat";
+  if (["stole", "shawl", "muffler"].includes(s)) return "scarf";
+  if (["jewelry", "necklace", "earrings", "bracelet", "bangles", "ring", "chain", "pendant", "jhumka", "jhumkas"].includes(s)) return "jewellery";
+  if (["shades", "sunnies"].includes(s)) return "sunglasses";
+  if (["bowtie"].includes(s)) return "tie";
+  if (["smartwatch"].includes(s)) return "watch";
   return "other";
 }
 
@@ -128,3 +155,26 @@ export function toHex(s: unknown): string | null {
   const h = m[1].length === 3 ? m[1].split("").map((c) => c + c).join("") : m[1];
   return "#" + h.toLowerCase();
 }
+
+/** Accessories live in their own cupboard: everything worn with an outfit but not tried on. */
+export const ACCESSORY_TYPES: readonly GarmentType[] = ["bag", "belt", "watch", "jewellery", "sunglasses", "hat", "scarf", "tie", "accessory"];
+export const isAccessory = (t: GarmentType) => ACCESSORY_TYPES.includes(t);
+
+/** The wardrobe's sections, in order. Accessories are in their own cupboard. */
+export const WARDROBE_SECTIONS: { id: string; label: string; types: readonly GarmentType[] }[] = [
+  { id: "tops", label: "Tops", types: ["top", "tshirt", "shirt", "sweater"] },
+  { id: "bottoms", label: "Bottoms", types: ["trousers", "jeans", "shorts", "skirt"] },
+  { id: "dresses", label: "Dresses", types: ["dress"] },
+  { id: "layers", label: "Layers", types: ["jacket", "coat"] },
+  { id: "indian", label: "Indian wear", types: ["kurta", "saree", "lehenga", "dupatta"] },
+  { id: "shoes", label: "Shoes", types: ["shoes"] },
+  { id: "other", label: "Other", types: ["other"] },
+];
+export const ACCESSORY_SECTIONS: { id: string; label: string; types: readonly GarmentType[] }[] = [
+  { id: "bags", label: "Bags", types: ["bag"] },
+  { id: "jewellery", label: "Jewellery & watches", types: ["jewellery", "watch"] },
+  { id: "eyewear", label: "Sunglasses", types: ["sunglasses"] },
+  { id: "belts", label: "Belts & ties", types: ["belt", "tie"] },
+  { id: "headwear", label: "Hats & scarves", types: ["hat", "scarf"] },
+  { id: "more", label: "More", types: ["accessory"] },
+];

@@ -1,14 +1,25 @@
 "use client";
 
+import { localiseReset } from "@/lib/reset";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getConsent, saveGarments, setConsent } from "@/lib/closet/db";
+import { getConsent, listGarments, saveGarments, setConsent } from "@/lib/closet/db";
+import { duplicates } from "@/lib/outfits/rules";
+import { personRegions } from "@/lib/figure/person";
+import { birefnetMask } from "@/lib/closet/cutout";
+import { typeIcon } from "@/lib/closet/icon";
 import { cropBox, detectionImage, loadPhoto, PhotoError, toBlob, trimAlpha, type LoadedPhoto } from "@/lib/closet/image";
 import { cutOut, type ModelProgress } from "@/lib/closet/cutout";
-import { GARMENT_TYPES, TYPE_LABEL, FORMALITY, toHex, type DetectedItem, type Garment, type GarmentType } from "@/lib/closet/types";
+import { GARMENT_TYPES, TYPE_LABEL, FORMALITY, isAccessory, toHex, type DetectedItem, type Garment, type GarmentType } from "@/lib/closet/types";
 
 /* -------------------------------------------------------------------------- */
 
 export interface Draft {
+  /** looks like a piece already in the closet: "Is this the same one?" */
+  sameAs?: { id: string; name: string; url: string };
+  sameAnswered?: boolean;
+  /** no clean picture of just this item: tags kept with a type icon, ask for a separate photo */
+  needsPhoto?: boolean;
+  fromWorn?: boolean;
   key: string;
   keep: boolean;
   name: string;
@@ -79,7 +90,7 @@ async function detect(image: string): Promise<DetectResult> {
   try {
     const r = await fetch("/api/closet/detect", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ image, consent: true }) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) return { error: j.error ?? `Tagging failed (HTTP ${r.status})`, code: j.code, status: r.status };
+    if (!r.ok) return { error: localiseReset(j.error ?? `Tagging failed (HTTP ${r.status})`, j.resetAt), code: j.code, status: r.status };
     return { items: j.items ?? [], refused: Number(j.refused) || 0 };
   } catch {
     return { error: "Could not reach the server. Check your connection.", status: 0 };
@@ -101,6 +112,10 @@ function limiter(n: number) {
     }
   };
 }
+
+type Regions = { at: (x: number, y: number) => number };
+const CLOTHES_CAT = 4,
+  ACCESSORY_CAT = 5;
 
 /* -------------------------------------------------------------------------- */
 
@@ -129,8 +144,54 @@ export function AddClothes({ onSaved, wishlist = false, files: initialFiles }: {
   useEffect(() => {
     getConsent().then((c) => setConsentState(!!c));
   }, []);
+  // pieces already in the closet, to ask "Is this the same one?"
+  const existing = useRef<Garment[]>([]);
+  const existingUrls = useRef(new Map<string, string>());
+  useEffect(() => {
+    listGarments().then((gs) => (existing.current = gs.filter((g) => !!g.wishlist === wishlist))).catch(() => {});
+    const urls = existingUrls.current;
+    return () => urls.forEach((u) => URL.revokeObjectURL(u));
+  }, [wishlist]);
+  const sameAs = (d: Pick<Garment, "type" | "colourHex" | "pattern">) => {
+    const probe = { ...d, id: "__new__" } as Garment;
+    const hit = duplicates([probe, ...existing.current]).find(([a, b]) => a.id === "__new__" || b.id === "__new__");
+    if (!hit) return undefined;
+    const g = hit[0].id === "__new__" ? hit[1] : hit[0];
+    let url = existingUrls.current.get(g.id);
+    if (!url) existingUrls.current.set(g.id, (url = URL.createObjectURL(g.image)));
+    return { id: g.id, name: g.name, url };
+  };
 
   const setJob = (key: string, patch: Partial<Job>) => setJobs((js) => js.map((j) => (j.key === key ? { ...j, ...patch } : j)));
+
+  /**
+   * A piece worn by someone in the photo: keep only that piece's own pixels (clothes, or
+   * accessories), never hair, face or skin. Null when too little of the piece is left.
+   */
+  const wornCut = useCallback(async (crop: HTMLCanvasElement, regions: Regions, type: GarmentType) => {
+    const allowed = isAccessory(type) ? [ACCESSORY_CAT] : type === "shoes" ? [CLOTHES_CAT, ACCESSORY_CAT] : [CLOTHES_CAT];
+    const ox = Number(crop.dataset.ox ?? 0),
+      oy = Number(crop.dataset.oy ?? 0);
+    const bir = await birefnetMask(crop).catch(() => null);
+    const c = document.createElement("canvas");
+    c.width = crop.width;
+    c.height = crop.height;
+    const g = c.getContext("2d", { willReadFrequently: true })!;
+    g.drawImage(crop, 0, 0);
+    const img = g.getImageData(0, 0, c.width, c.height);
+    let kept = 0;
+    for (let y = 0; y < c.height; y++)
+      for (let x = 0; x < c.width; x++) {
+        const i = y * c.width + x;
+        const on = allowed.includes(regions.at(ox + x, oy + y));
+        const a = on ? (bir ? bir.data[i] : 255) : 0;
+        img.data[i * 4 + 3] = a;
+        if (a > 128) kept++;
+      }
+    if (kept < c.width * c.height * 0.06) return null;
+    g.putImageData(img, 0, 0);
+    return trimAlpha(c, 1024).canvas;
+  }, []);
 
   const cutOne = useCallback(async (crop: HTMLCanvasElement) => {
     let cut: { canvas: HTMLCanvasElement; confident: boolean } | null = null;
@@ -174,13 +235,40 @@ export function AddClothes({ onSaved, wishlist = false, files: initialFiles }: {
         }
       } else note = "Not sent for tagging. Fill in the details yourself.";
       const boxes: (DetectedItem | null)[] = items && items.length ? items : [null];
+      // is someone in this photo? Then crops never keep anyone's face or skin
+      let regions: Regions | null | "failed" = null;
+      try {
+        const r = await personRegions(photo.canvas);
+        regions = r.hasPerson ? r : null;
+      } catch {
+        regions = "failed";
+      }
       setJob(jobKey, { step: "cutting", found: items?.length ?? 0, cut: 0, note });
       let done = 0;
       await Promise.all(
         boxes.map((item) =>
           cutQueue.current(async () => {
             const crop = item ? cropBox(photo.canvas, item.box) : photo.canvas;
-            const c = await cutOne(crop);
+            const type = item?.type ?? "other";
+            // a person in the photo (or we could not tell for a worn piece): only the piece's own
+            // pixels, else a type icon and a request for a separate photo
+            let c: Awaited<ReturnType<typeof cutOne>>;
+            let needsPhoto = false;
+            if (regions && regions !== "failed") {
+              const piece = await wornCut(crop, regions, type);
+              if (piece) {
+                const blob = await encode(piece);
+                c = { final: piece, blob, useCut: true, alt: null };
+              } else {
+                needsPhoto = true;
+                const icon = typeIcon(type, toHex(item?.colourHex) ?? "#8a8178");
+                c = { final: icon, blob: await encode(icon), useCut: false, alt: null };
+              }
+            } else if (regions === "failed" && item?.worn) {
+              needsPhoto = true;
+              const icon = typeIcon(type, toHex(item?.colourHex) ?? "#8a8178");
+              c = { final: icon, blob: await encode(icon), useCut: false, alt: null };
+            } else c = await cutOne(crop);
             const clear = !item || item.visibility === "clear";
             const d: Draft = {
               key: uid(),
@@ -203,10 +291,13 @@ export function AddClothes({ onSaved, wishlist = false, files: initialFiles }: {
               cutout: c.useCut,
               alt: c.alt,
               aiTagged: !!item,
+              needsPhoto,
+              fromWorn: !!regions && regions !== "failed",
               file: photo.name,
               box: item?.box ?? null,
               job: jobKey,
             };
+            if (item) d.sameAs = sameAs(d);
             setDrafts((ds) => [...ds, d]);
             setTiming((t) => ({ pieces: (t?.pieces ?? 0) + 1, firstMs: t?.firstMs ?? Math.round(performance.now() - t0.current), totalMs: t?.totalMs }));
             setJob(jobKey, { cut: ++done });
@@ -215,7 +306,7 @@ export function AddClothes({ onSaved, wishlist = false, files: initialFiles }: {
       );
       setJob(jobKey, { step: "done", retry });
     },
-    [cutOne],
+    [cutOne, wornCut],
   );
 
   const run = useCallback(
@@ -314,12 +405,23 @@ export function AddClothes({ onSaved, wishlist = false, files: initialFiles }: {
   const replaceWith = async (key: string, file: File) => {
     try {
       const photo = await loadPhoto(file);
-      const c = await cutOne(photo.canvas);
+      const draft = drafts.find((d) => d.key === key);
+      // the same rule as before: if someone is in this photo, keep only the piece itself
+      const r = await personRegions(photo.canvas).catch(() => ({ hasPerson: true as const, at: () => 0 }));
+      let c: Awaited<ReturnType<typeof cutOne>>;
+      if (r.hasPerson) {
+        const piece = await wornCut(photo.canvas, r, draft?.type ?? "other");
+        if (!piece) {
+          setMessage("That photo shows a person, and the piece could not be separated from them. Lay it flat or hold it up on its own, and try again.");
+          return;
+        }
+        c = { final: piece, blob: await encode(piece), useCut: true, alt: null };
+      } else c = await cutOne(photo.canvas);
       setDrafts((ds) =>
         ds.map((d) => {
           if (d.key !== key) return d;
           URL.revokeObjectURL(d.url);
-          return { ...d, blob: c.blob, url: URL.createObjectURL(c.blob), width: c.final.width, height: c.final.height, cutout: c.useCut, alt: c.alt, visibility: "clear", issue: "", keep: true, file: photo.name, box: null };
+          return { ...d, blob: c.blob, url: URL.createObjectURL(c.blob), width: c.final.width, height: c.final.height, cutout: c.useCut, alt: c.alt, visibility: "clear", issue: "", keep: true, file: photo.name, box: null, needsPhoto: false, fromWorn: r.hasPerson };
         }),
       );
     } catch (e) {
@@ -351,6 +453,8 @@ export function AddClothes({ onSaved, wishlist = false, files: initialFiles }: {
       status: "available",
       wears: [],
       visibility: d.visibility,
+      ...(d.needsPhoto ? { needsPhoto: true } : {}),
+      ...(d.fromWorn ? { fromWorn: true } : {}),
       ...(wishlist ? { wishlist: true } : {}),
     }));
     try {
@@ -499,11 +603,29 @@ export function AddClothes({ onSaved, wishlist = false, files: initialFiles }: {
                   <img src={d.url} alt={d.name || "Garment"} />
                   <span className="badge">{d.aiTagged ? "AI-tagged" : "Your tags"}</span>
                 </div>
-                {d.visibility !== "clear" && (
+                {d.sameAs && !d.sameAnswered && (
+                  <div className="draft-same" role="group" aria-label="Possible duplicate">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={d.sameAs.url} alt="" width={48} height={60} />
+                    <p>
+                      Is this the same one as your <strong>{d.sameAs.name}</strong>?
+                    </p>
+                    <div className="row tight">
+                      <button className="btn btn-small" onClick={() => editDraft(d.key, { keep: false, sameAnswered: true })}>
+                        Yes, don’t add it
+                      </button>
+                      <button className="btn btn-small" onClick={() => editDraft(d.key, { sameAnswered: true })}>
+                        No, it’s another one
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {(d.visibility !== "clear" || d.needsPhoto) && (
                   <div className="draft-warn">
                     <p>
-                      {d.visibility === "crowded" ? "Other clothes are in this crop" : "Only part of this piece shows"}
-                      {d.issue ? `: ${d.issue}` : ""}. Try-ons need a photo of the piece on its own.
+                      {d.needsPhoto
+                        ? "This piece is being worn, and it could not be separated from the person, so only its details are kept. Add a photo of it on its own (laid flat or held up)."
+                        : `${d.visibility === "crowded" ? "Other clothes are in this crop" : "Only part of this piece shows"}${d.issue ? `: ${d.issue}` : ""}. Try-ons need a photo of the piece on its own.`}
                     </p>
                     <button
                       className="btn btn-small"

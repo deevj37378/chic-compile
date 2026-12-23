@@ -24,6 +24,13 @@ export const SLOT_OF: Record<GarmentType, Slot> = {
   shorts: "bottom",
   shoes: "shoes",
   bag: "extra",
+  belt: "extra",
+  watch: "extra",
+  jewellery: "extra",
+  sunglasses: "extra",
+  hat: "extra",
+  scarf: "extra",
+  tie: "extra",
   accessory: "extra",
   dupatta: "extra",
   other: "extra",
@@ -285,7 +292,23 @@ export function gaps(closet: Garment[], need: Need = {}): (Candidate & { unlocks
         const unlocks = outfitsUnlocked(closet, c, need);
         if (unlocks > 0) out.push({ ...c, unlocks });
       }
-  return out.sort((a, b) => b.unlocks - a.unlocks);
+  return varied(out.sort((a, b) => b.unlocks - a.unlocks));
+}
+
+/** Varied ideas: one per type and colour (best formality), at most two per type, best first. */
+export function varied<T extends Candidate & { unlocks: number }>(sorted: T[], max = 8): T[] {
+  const seen = new Set<string>();
+  const perType = new Map<string, number>();
+  const out: T[] = [];
+  for (const c of sorted) {
+    const k = `${c.type}|${c.colour}`;
+    if (seen.has(k) || (perType.get(c.type) ?? 0) >= 2) continue;
+    seen.add(k);
+    perType.set(c.type, (perType.get(c.type) ?? 0) + 1);
+    out.push(c);
+    if (out.length >= max) break;
+  }
+  return out;
 }
 
 function hueClose(a: string, b: string) {
@@ -316,7 +339,11 @@ export function duplicates(closet: Garment[]): [Garment, Garment][] {
 
 /* --------------------------------- wear ----------------------------------- */
 
-export const today = () => new Date().toISOString().slice(0, 10);
+/** Today in the visitor's own time zone, YYYY-MM-DD. */
+export const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 export function daysBetween(a: string, b: string) {
   return Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 }

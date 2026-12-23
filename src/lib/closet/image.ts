@@ -119,6 +119,9 @@ export function cropBox(src: HTMLCanvasElement, box: [number, number, number, nu
   c.width = Math.max(1, right - left);
   c.height = Math.max(1, bottom - top);
   c.getContext("2d")!.drawImage(src, left, top, c.width, c.height, 0, 0, c.width, c.height);
+  // where the crop sits in the photo (to look up the person model's labels)
+  c.dataset.ox = String(left);
+  c.dataset.oy = String(top);
   return c;
 }
 

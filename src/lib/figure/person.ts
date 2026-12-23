@@ -289,3 +289,48 @@ async function finish(c: HTMLCanvasElement, img: ImageData, A: Uint8Array, b: { 
   const blob = await new Promise<Blob>((res, rej) => out.toBlob((x) => (x ? res(x) : rej(new Error("encode"))), "image/png"));
   return { blob, width: tw, height: th, feet: feet.sort((a, b2) => a[0] - b2[0]), gain, quality: { ok: problems.length === 0, problems, notes }, method: bir ? "person+birefnet" : "person", crop: [tx0 / w, b.y0 / h, tw / w, th / h] };
 }
+
+/**
+ * For clothes photos: is a person in this photo, and which pixels are hair, skin, face, clothes
+ * or accessories? Used so a crop of a worn piece never keeps anyone's face or skin.
+ */
+export async function personRegions(canvas: HTMLCanvasElement) {
+  const { seg, pose } = await loadTools();
+  const pr = pose.detect(canvas);
+  const hasPerson = pr.landmarks.some((l) => (l as Landmark[]).filter((p) => (p.visibility ?? 1) > 0.5).length >= 6);
+  if (!hasPerson) return { hasPerson: false as const };
+  const sr = seg.segment(canvas);
+  const cat = sr.categoryMask!.getAsUint8Array().slice();
+  const mw = sr.categoryMask!.width,
+    mh = sr.categoryMask!.height;
+  sr.close();
+  /** category at a pixel of the photo (0 background, 1 hair, 2 skin, 3 face, 4 clothes, 5 accessories) */
+  const at = (x: number, y: number) => cat[Math.min(mh - 1, Math.max(0, Math.floor((y * mh) / canvas.height))) * mw + Math.min(mw - 1, Math.max(0, Math.floor((x * mw) / canvas.width)))];
+  return { hasPerson: true as const, at };
+}
+
+/**
+ * Does a saved clothes picture show a person? True when the pose model finds a body, or a
+ * clear face is visible. (Skin-coloured or knitted fabric alone is not enough.)
+ */
+export async function showsPerson(image: Blob) {
+  const { seg, pose } = await loadTools();
+  const bmp = await createImageBitmap(image);
+  const c = document.createElement("canvas");
+  c.width = bmp.width;
+  c.height = bmp.height;
+  const g = c.getContext("2d")!;
+  // judge the picture on white, as it is shown
+  g.fillStyle = "#fff";
+  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(bmp, 0, 0);
+  bmp.close();
+  const pr = pose.detect(c);
+  if (pr.landmarks.some((l) => (l as Landmark[]).filter((p) => (p.visibility ?? 1) > 0.6).length >= 8)) return true;
+  const sr = seg.segment(c);
+  const cat = sr.categoryMask!.getAsUint8Array();
+  sr.close();
+  let face = 0;
+  for (let i = 0; i < cat.length; i++) if (cat[i] === FACE) face++;
+  return face / cat.length > 0.01;
+}
