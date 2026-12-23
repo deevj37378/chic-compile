@@ -100,8 +100,8 @@ Deadline 1 Jan 2027 03:30 IST. Dev server port **3200** (never 3000).
 
 ## 11. Testing and docs
 - [~] Full journey in real browser, desktop + phone
-- [~] Three different people, ≥12 garments
-- [ ] Ten agent requests (impossible, wrong city, empty closet, laundry item)
+- [~] Three different people (done: sample woman, man 40s, woman 50s), ≥12 garments (6 so far)
+- [x] Ten agent requests (less formal, wedding, unknown city, laundry, week plan, Hinglish, "make me look thinner", trip, turn + light, what to buy). Fixed: no tool for laundry, so it promised without acting; added set_availability.
 - [ ] Voice tests (recorded audio, interruption, refused mic, dropped connection)
 - [ ] Failure tests (bad files, offline, expired links, no credits, no GPU quota, refresh mid-job)
 - [~] Automated tests: outfit rules, purchase counts, wear stats, limits, caching, agent tools
@@ -115,7 +115,12 @@ Deadline 1 Jan 2027 03:30 IST. Dev server port **3200** (never 3000).
 - In the browser (real journey, 23 Dec): first image on screen **19.9 s** after pressing Try on; two layers ~43 s; reusing the same outfit later: instant, 0 credits.
 - The seed-1001 sample photo is refused by Clothsy (IMAGE_REJECTED, no charge) with every garment, so it is not used.
 
-**Accuracy check (Gemini, free)**: on the fast models it takes 1.4–3.3 s (was ~30 s on gemini-3-flash-preview, which kept timing out). A correct result scores 91–95; a wrong garment scores 47 and fails. It cannot tell apart two similar-looking people from the same image generator, so it is a garment and damage check first, identity second. Automatic retries (which cost a credit) only for clear failures: wrong garment, colour, person, or broken anatomy.
+**More people (AI-generated with FLUX.2 klein locally, `private/people/`):**
+- Man, 40s, Black, average build + olive bomber: 15.6 s. Worn open over his own tee, sleeve pocket and zip kept, face and build unchanged.
+- Woman, 50s, East Asian, fuller figure + striped shirt: 14.2 s. Body shape and face unchanged; the collar came out more open than the original.
+- Both passed the real photo check (all nine items).
+
+**Accuracy check (Gemini, free)**: on the fast models it takes 1.4–3.3 s (was ~30 s on gemini-3-flash-preview, which kept timing out). A correct result scores 91–95; a wrong garment scores 47 and fails. It catches clearly different people (face 0–10, marked severe) but not two near-identical faces from the same image generator. Automatic retries (which cost a credit) only for clear failures: wrong garment, colour, person, or broken anatomy.
 
 **Turning**: Option A (single-image multi-view generation), with FLUX.2 klein 4B (Apache-2.0) image editing from the front try-on.
 - Tested at ±30, ±45, ±60, ±90, 135, 180 on the layered result (`private/realism/turn/`). From −90° to +90° the person, face, hair, shirt stripes, rolled cuffs, jeans and loafers stay consistent and photoreal.
@@ -137,4 +142,4 @@ Deadline 1 Jan 2027 03:30 IST. Dev server port **3200** (never 3000).
 - Hugging Face free GPU allowance used up today (resets daily): FASHN backup and turning through the Space untested live; turning tested with the same model locally.
 - Durable limits need a free Upstash Redis database (a storage account: ask first). Until then limits are in memory, per server instance.
 - Sign in with Hugging Face needs an OAuth app registration (ask first).
-- Clothsy credits: 14 left (spent 6 in testing). Hackathon's extra 100 credits not yet arrived. Keep ≥5 for the final check.
+- Clothsy credits: 9 left (spent 11 in testing). Keep ≥5 for the final check, so about 4 more for testing. Hackathon's extra 100 credits not yet arrived. Keep ≥5 for the final check.

@@ -173,7 +173,10 @@ export async function saveLook(name?: string): Promise<Look | null> {
     reason: o.reason,
     createdAt: Date.now(),
   };
-  const prev = o.lookId ? await one<Look>("looks", o.lookId) : undefined;
+  // the same picture saved again updates that look instead of hanging a copy
+  const same = (await all<Look>("looks")).find((l) => l.personId === pid && l.stepKeys.join() === look.stepKeys.join());
+  if (same) look.id = same.id;
+  const prev = same ?? (o.lookId ? await one<Look>("looks", o.lookId) : undefined);
   if (prev) Object.assign(look, { favourite: prev.favourite, createdAt: prev.createdAt, name: name?.trim() || prev.name, turnKey: prev.turnKey });
   await put("looks", look);
   setOutfit({ lookId: look.id });

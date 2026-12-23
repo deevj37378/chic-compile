@@ -95,7 +95,7 @@ function plannerCanvas(plans: DayPlan[], looks: Look[], names: Record<string, st
   g.fillStyle = "#efe9df";
   g.fillRect(0, 0, c.width, c.height);
   g.fillStyle = "#1f1b17";
-  g.font = "italic 64px Georgia, serif";
+  g.font = "italic 76px Georgia, serif";
   g.fillText("This week", 48, 92);
   const days = Array.from({ length: 7 }, (_, i) => new Date(Date.now() + i * 86400000).toISOString().slice(0, 10));
   const cw = (c.width - 96 - 6 * 16) / 7;
@@ -105,16 +105,16 @@ function plannerCanvas(plans: DayPlan[], looks: Look[], names: Record<string, st
     g.fillStyle = p ? "#ffffff" : "rgba(255,255,255,0.45)";
     g.fillRect(x, 140, cw, 590);
     g.fillStyle = "#b9561a";
-    g.font = "600 30px system-ui, sans-serif";
-    g.fillText(new Date(d).toLocaleDateString("en-GB", { weekday: "short" }).toUpperCase(), x + 16, 190);
+    g.font = "700 40px system-ui, sans-serif";
+    g.fillText(new Date(d).toLocaleDateString("en-GB", { weekday: "short" }).toUpperCase(), x + 14, 196);
     g.fillStyle = "#4a433b";
-    g.font = "26px system-ui, sans-serif";
-    g.fillText(new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" }), x + 16, 226);
+    g.font = "32px system-ui, sans-serif";
+    g.fillText(new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" }), x + 14, 240);
     const look = p?.lookId ? looks.find((l) => l.id === p.lookId) : undefined;
     const text = look ? look.name : p?.garmentIds?.map((id) => names[id] ?? "").filter(Boolean).join(", ") ?? "";
     g.fillStyle = "#1f1b17";
-    g.font = "26px system-ui, sans-serif";
-    wrap(g, text || "—", x + 16, 280, cw - 32, 34, 12);
+    g.font = "500 31px system-ui, sans-serif";
+    wrap(g, text || "—", x + 14, 300, cw - 24, 40, 9);
     if (p?.worn) {
       g.fillStyle = "#4d7a4f";
       g.fillText("✓ worn", x + 16, 700);
