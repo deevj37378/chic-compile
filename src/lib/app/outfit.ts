@@ -2,6 +2,7 @@
  * Putting outfits on the figure. Used by the buttons and by the stylist's tools,
  * so both do exactly the same real thing.
  */
+import { BLOCKED_GARMENT, blockedGarmentName } from "../safety/text";
 import { all, del, getMeta, listGarments, one, put, setMeta } from "../closet/db";
 import type { Garment } from "../closet/types";
 import type { DayPlan, Look, Person, TryOnStep } from "../model";
@@ -47,6 +48,9 @@ export async function wearOutfit(
   const missing = garmentIds.filter((id) => !byId.has(id));
   if (missing.length) return { ok: false, message: "Some of those garments are no longer in the closet." };
   const chosen = garmentIds.map((id) => byId.get(id)!);
+  // nobody is ever shown undressed: restricted items never reach a try-on (the server checks the picture too)
+  const restricted = chosen.filter((g) => blockedGarmentName(`${g.name} ${g.type}`));
+  if (restricted.length) return { ok: false, message: BLOCKED_GARMENT };
   const off = chosen.filter((g) => (g.status ?? "available") !== "available" && !g.wishlist);
   if (off.length) return { ok: false, message: `${off.map((g) => g.name).join(", ")} ${off.length === 1 ? "is" : "are"} marked as not available.` };
   const { wear, extras } = layerOrder(chosen);

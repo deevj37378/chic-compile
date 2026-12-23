@@ -45,38 +45,38 @@ Deadline 1 Jan 2027 03:30 IST. Dev server port **3200** (never 3000).
 - [B] Sign in with Hugging Face investigated: needs an OAuth app registered on huggingface.co (asks the user first). Route already accepts a signed user token cookie.
 
 ## 5. Stylist + planning agent (section 8)
-- [ ] Agent loop: understand → tools → code combos → model ranks → validate → ≤3 outfits → try on best → judge → learn
-- [ ] Progress in plain words, cancel
-- [ ] Week plan and trip packing without unwanted repeats
-- [ ] Designer: safe / elevated / bold versions with explanations
+- [x] Agent loop: understand → tools → code combos → model ranks → validate → ≤3 outfits → try on best → judge → learn (tested with ten real requests, 23 Dec)
+- [x] Progress in plain words, cancel
+- [x] Week plan and trip packing without unwanted repeats (unit tested; trip packing still ignores heat for jackets)
+- [~] Designer: safe / elevated / bold versions with explanations (gave only two versions in one test: see FINAL_FIX §9.3)
 
 ## 6. Live conversation
 - [x] Gemini Live over WebSocket with ephemeral token from server
-- [ ] Voice + text in every room, captions, interruption
-- [ ] Snapshot + exact scene state on change
-- [ ] Tools: go_to_room, turn_figure, focus_on, set_lighting, find_garments, plan_outfits, try_on, swap_garment, compare_looks, save_look, plan_day, mark_worn, get_weather, remember_preference
-- [ ] Pointers on the figure
-- [ ] Reconnect with summary; text works if mic refused / voice fails
-- [ ] Hindi / Hinglish replies
-- [ ] Asks before deleting or using last try-on
+- [~] Voice + text in every room, captions, interruption (built; voice not tested with a real microphone)
+- [x] Snapshot + exact scene state on change
+- [x] Tools: go_to_room, turn_figure, focus_on, set_lighting, find_garments, plan_outfits, try_on, swap_garment, compare_looks, save_look, plan_day, mark_worn, get_weather, remember_preference
+- [x] Pointers on the figure
+- [~] Reconnect with session resumption; text works if mic refused / voice fails (not tested with a dropped connection)
+- [x] Hindi / Hinglish replies (tested)
+- [x] Asks before deleting or using last try-on (tested)
 
 ## 7. Closet (section 7)
 - [x] Crop quality score; bad crops unticked by default with "take a separate photo"
 - [x] Parallel tagging and cut-outs, streamed, measured
-- [ ] Full attributes editable (fabric, warmth, brand, price, purchase date)
-- [ ] Duplicate detection
-- [ ] Search, filter, availability (laundry, repair, unavailable)
-- [ ] I wore this; cost per wear; not worn for 90 days (from records only)
-- [ ] Rescue: three outfits around a neglected garment
-- [ ] Try before you buy (product photo / screenshot), similar-owned warning
-- [ ] What to buy next: computed outfit count, shopping search link, no invented products
+- [x] Full attributes editable (fabric, warmth, brand, price, purchase date)
+- [~] Duplicate detection (similar pieces flagged; no "is this the same one?" merge yet: FINAL_FIX §5)
+- [x] Search, filter, availability (laundry, repair, unavailable)
+- [x] I wore this; cost per wear; not worn for 90 days (from records only)
+- [x] Rescue: three outfits around a neglected garment
+- [x] Try before you buy (product photo / screenshot), similar-owned warning
+- [~] What to buy next: computed outfit count, shopping search link, no invented products (repeats one item in several formalities: FINAL_FIX §9.2)
 
 ## 8. Looks, planning, memory (section 9)
-- [ ] Save, name, compare (≤3), favourite, delete looks
-- [ ] Week planner with Open-Meteo weather (typed city or permitted location)
-- [ ] Download look image with AI label
-- [ ] Style memory readable, editable, erasable
-- [ ] Export, import, delete everything
+- [x] Save, name, compare (≤3), favourite, delete looks
+- [x] Week planner with Open-Meteo weather (typed city or permitted location)
+- [x] Download look image with AI label
+- [x] Style memory readable, editable, erasable
+- [x] Export, import, delete everything
 
 ## 9. Rooms (section 4)
 - [~] Closet: rails grouped by type, dim corner for unworn, click → details + Style this
@@ -107,6 +107,17 @@ Deadline 1 Jan 2027 03:30 IST. Dev server port **3200** (never 3000).
 - [~] Automated tests: outfit rules, purchase counts, wear stats, planning, limits (16 passing). Caching and agent tools are covered by the browser journey, not unit tests.
 - [x] Leftover search: sangeet, mock, demo, placeholder, TODO, coming soon (clean)
 - [x] README, CREDITS.md, .env.example, Devpost description (docs/DEVPOST.md), video script (docs/VIDEO_SCRIPT.md)
+
+## FINAL_FIX round (24 Dec) — rules for this round
+Zero Clothsy credits and zero Hugging Face runs: the test server runs with `LIMIT_TRYON_SITE=0` (an off switch for everyone, judges included) and `DISABLE_HF=1` (every Space call refused). Verified: a try-on start returns 429 SWITCHED_OFF before reaching Clothsy.
+
+### 1. Nobody is ever shown undressed — done
+- Text rule in code (`src/lib/safety/text.ts`), English, Hindi and Hinglish, with disguises (spacing, l33t, punctuation). Runs before the model and before any tool: agent route, text stylist, voice (the model's spoken answer is muted and its tool calls refused), every tool call. 33 refused phrasings and 16 normal ones in tests; layer changes like "take off the jacket" still work.
+- Image rule on the server (`src/lib/server/safety.ts`), fails closed: your photo (clothed, adult; "unsure" age blocks), every garment sent to try-on (picture + name), every try-on result and every turning view **before** it leaves the server. Blocked results are not shown or saved, the visitor's allowance is given back and no new credit is spent. Uploaded ids carry a signed "checked" note; a try-on cannot start from an unchecked picture.
+- Closet: underwear, swimwear and see-through pieces are left out at tagging; if a photo has only those, nothing is added.
+- "Take it all off" is now "Back to my photo" (the original clothed photo).
+- Real checks (free Gemini): sample model, two test people, three try-on results, a turning view and three garments allowed (1.6–6.4 s); a bikini top refused even when renamed "Blue shorts"; swim trunks refused after tightening the wording. No nude or underwear photos of people were made for testing; that case is covered by the fail-closed design and the garment and text rules.
+- Tests: 22 automated (word rules, tool calls, agent route, fail-closed image checks).
 
 ## Realism results (measured)
 **Try-on (Clothsy)**, sample model `public/samples/sample-person.jpg` (AI-generated, Z-Image-Turbo seed 1000):

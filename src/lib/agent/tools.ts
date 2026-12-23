@@ -13,6 +13,7 @@ import { clearOutfit, listLooks, markWorn, planDay, saveLook, wearLook, wearOutf
 import { describe, findPlace, forecast, type DayWeather, type Place } from "../weather";
 
 import { DECLARATIONS, type Json } from "./decls";
+import { checkText, SAFE_REPLY } from "../safety/text";
 export { DECLARATIONS };
 export type { Json };
 
@@ -104,6 +105,8 @@ const fmtOutfit = (o: Outfit, byId: Map<string, Garment>) => ({
 /* ------------------------------ implementations ----------------------------- */
 
 export async function runTool(name: string, args: Json, ctx: ToolContext): Promise<Json> {
+  // no tool runs for a request the safety rule forbids, whoever asks (text, voice or model)
+  if (checkText(JSON.stringify(args ?? {})).blocked) return { ok: false, error: "refused", say: SAFE_REPLY };
   const a = args as Record<string, never>;
   switch (name) {
     case "get_scene": {

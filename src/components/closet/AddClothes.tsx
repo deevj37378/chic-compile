@@ -73,14 +73,14 @@ async function encode(c: HTMLCanvasElement) {
   return webp && webp.type === "image/webp" ? webp : toBlob(c, "image/png");
 }
 
-type DetectResult = { items: DetectedItem[] } | { error: string; code?: string; status: number };
+type DetectResult = { items: DetectedItem[]; refused: number } | { error: string; code?: string; status: number };
 
 async function detect(image: string): Promise<DetectResult> {
   try {
     const r = await fetch("/api/closet/detect", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ image, consent: true }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) return { error: j.error ?? `Tagging failed (HTTP ${r.status})`, code: j.code, status: r.status };
-    return { items: j.items ?? [] };
+    return { items: j.items ?? [], refused: Number(j.refused) || 0 };
   } catch {
     return { error: "Could not reach the server. Check your connection.", status: 0 };
   }
@@ -161,7 +161,13 @@ export function AddClothes({ onSaved, wishlist = false, files: initialFiles }: {
         const r = await detect(await detectionImage(photo.canvas));
         if ("items" in r) {
           items = r.items;
-          if (!items.length) note = "No clothes found. The whole photo is added so you can tag it yourself, or untick it.";
+          if (r.refused && !items.length) {
+            // nobody is ever shown undressed: nothing from this photo is added, not even the whole photo
+            setJob(jobKey, { step: "done", found: 0, note: "This can't be added: Chic Compile only shows people fully dressed, so underwear, swimwear and see-through pieces are left out." });
+            return;
+          }
+          if (r.refused) note = `${r.refused} ${r.refused === 1 ? "piece was" : "pieces were"} left out: underwear, swimwear and see-through pieces can't be added.`;
+          else if (!items.length) note = "No clothes found. The whole photo is added so you can tag it yourself, or untick it.";
         } else {
           note = `${r.error} The whole photo is added below so you can tag it yourself.`;
           retry = r.code !== "daily-limit" && (r.status === 503 || r.status === 504 || r.status === 429 || r.status === 0 || r.status >= 500);

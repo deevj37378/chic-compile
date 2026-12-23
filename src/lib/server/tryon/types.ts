@@ -39,13 +39,15 @@ export interface TryOnEngine {
 
 /** A failure the visitor can act on; `code` follows the engine's documented codes. */
 export class EngineError extends Error {
-  constructor(
-    public code: string,
-    message: string,
-    public status: number,
-    public retryable = false,
-    public retryAfter?: number,
-  ) {
+  code: string;
+  status: number;
+  retryable: boolean;
+  retryAfter?: number;
+  constructor(code: string, message: string, status: number, retryable = false, retryAfter?: number) {
     super(message);
+    this.code = code;
+    this.status = status;
+    this.retryable = retryable;
+    this.retryAfter = retryAfter;
   }
 }

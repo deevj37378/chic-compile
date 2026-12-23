@@ -81,13 +81,14 @@ export async function garmentHash(g: Garment) {
 /* --------------------------------- errors ---------------------------------- */
 
 export class TryOnError extends Error {
-  constructor(
-    message: string,
-    public code: string,
-    public retry = false,
-    public status = 0,
-  ) {
+  code: string;
+  retry: boolean;
+  status: number;
+  constructor(message: string, code: string, retry = false, status = 0) {
     super(message);
+    this.code = code;
+    this.retry = retry;
+    this.status = status;
   }
 }
 
@@ -108,26 +109,30 @@ async function call<T>(url: string, init: RequestInit, signal?: AbortSignal): Pr
 
 interface Ref {
   ref: string;
+  /** the server's signed note that this picture passed the safety check */
+  token: string;
   expiresAt: string;
 }
+type RefExtra = { source?: "result"; title?: string };
 
 /** Upload once, reuse for 24 hours (minus a margin). Concurrent asks for the same image share one upload. */
 const inflight = new Map<string, Promise<Ref>>();
-export function refFor(kind: "person" | "garment", hash: string, blob: () => Promise<Blob>, signal?: AbortSignal, force = false): Promise<Ref> {
+export function refFor(kind: "person" | "garment", hash: string, blob: () => Promise<Blob>, signal?: AbortSignal, force = false, extra: RefExtra = {}): Promise<Ref> {
   const k = `${kind}:${hash}:${force}`;
   const running = inflight.get(k);
   if (running) return running;
-  const p = uploadRef(kind, hash, blob, signal, force).finally(() => inflight.delete(k));
+  const p = uploadRef(kind, hash, blob, signal, force, extra).finally(() => inflight.delete(k));
   inflight.set(k, p);
   return p;
 }
-async function uploadRef(kind: "person" | "garment", hash: string, blob: () => Promise<Blob>, signal?: AbortSignal, force = false): Promise<Ref> {
-  const key = `ref:${hash}`;
+async function uploadRef(kind: "person" | "garment", hash: string, blob: () => Promise<Blob>, signal?: AbortSignal, force = false, extra: RefExtra = {}): Promise<Ref> {
+  const key = `ref:v2:${hash}`;
   const cached = force ? undefined : await getMeta<Ref>(key);
-  if (cached && Date.parse(cached.expiresAt) - Date.now() > 20 * 60_000) return cached;
+  if (cached?.token && Date.parse(cached.expiresAt) - Date.now() > 20 * 60_000) return cached;
   const body = await blob();
-  const r = await call<Ref>(`/api/tryon/upload?kind=${kind}`, { method: "POST", body, headers: { "content-type": body.type || "image/jpeg", ...(kind === "person" ? { "x-consent": "adult-own-photo" } : {}) } }, signal);
-  await setMeta(key, { ref: r.ref, expiresAt: r.expiresAt });
+  const q = new URLSearchParams({ kind, ...(extra.source ? { source: extra.source } : {}), ...(extra.title ? { title: extra.title.slice(0, 120) } : {}) });
+  const r = await call<Ref>(`/api/tryon/upload?${q}`, { method: "POST", body, headers: { "content-type": body.type || "image/jpeg", ...(kind === "person" ? { "x-consent": "adult-own-photo" } : {}) } }, signal);
+  await setMeta(key, { ref: r.ref, token: r.token, expiresAt: r.expiresAt });
   return r;
 }
 
@@ -140,17 +145,18 @@ export function preupload(p: Person) {
 
 interface StartReply {
   job: string;
-  status: "pending" | "success" | "failed";
+  status: "pending" | "success" | "failed" | "blocked";
   image?: string;
   contentType?: string;
   code?: string;
   error?: string;
 }
 interface PollReply {
-  status: "pending" | "success" | "failed" | "error";
+  status: "pending" | "success" | "failed" | "error" | "blocked";
   image?: string;
   contentType?: string;
   nextRef?: string;
+  nextToken?: string;
   nextRefExpiresAt?: string;
   code?: string;
   error?: string;
@@ -185,6 +191,8 @@ export async function stepKey(engine: Engine, base: string, gHash: string, attem
   return sha256(`${engine}|${base}|${gHash}|v1${attempt ? `|retry${attempt}` : ""}`);
 }
 
+export const BLOCKED_RESULT = "This result could not be shown. Your last outfit is kept.";
+
 /** Run one layer, or return it from the cache. */
 export async function runStep(inp: StepInput): Promise<{ step: TryOnStep; cached: boolean }> {
   const { engine, person, garment, signal } = inp;
@@ -207,12 +215,12 @@ export async function runStep(inp: StepInput): Promise<{ step: TryOnStep; cached
       const personRef =
         inp.base.kind === "person"
           ? await refFor("person", person.hash, async () => person.prepared, signal, force)
-          : inp.base.step.nextRef && !force && Date.parse(inp.base.step.nextRefExpiresAt ?? "") - Date.now() > 20 * 60_000
-            ? { ref: inp.base.step.nextRef }
-            : await refFor("person", inp.base.step.key, async () => inp.base.kind === "step" ? inp.base.step.image : person.prepared, signal, force);
-      const gRef = await refFor("garment", gHash, () => garmentImage(garment), signal, force);
+          : inp.base.step.nextRef && inp.base.step.nextToken && !force && Date.parse(inp.base.step.nextRefExpiresAt ?? "") - Date.now() > 20 * 60_000
+            ? { ref: inp.base.step.nextRef, token: inp.base.step.nextToken }
+            : await refFor("person", inp.base.step.key, async () => (inp.base.kind === "step" ? inp.base.step.image : person.prepared), signal, force, { source: "result" });
+      const gRef = await refFor("garment", gHash, () => garmentImage(garment), signal, force, { title });
       uploadMs = Math.round(performance.now() - tu);
-      return call<StartReply>("/api/tryon/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ engine, person: { ref: personRef.ref }, garment: { ref: gRef.ref }, title, slot, key: idem, consent: true }) }, signal);
+      return call<StartReply>("/api/tryon/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ engine, person: { ref: personRef.ref, token: personRef.token }, garment: { ref: gRef.ref, token: gRef.token }, title, slot, key: idem, consent: true }) }, signal);
     };
     try {
       reply = await startWith(false);
@@ -233,7 +241,9 @@ export async function runStep(inp: StepInput): Promise<{ step: TryOnStep; cached
   let image: Blob | null = null;
   let contentType = "image/jpeg";
   let nextRef: string | undefined;
+  let nextToken: string | undefined;
   let nextRefExpiresAt: string | undefined;
+  if (reply.status === "blocked") throw new TryOnError(BLOCKED_RESULT, "BLOCKED");
   if (reply.status === "failed") throw new TryOnError(reply.error ?? "The try-on did not work.", reply.code ?? "TRYON_FAILED");
   if (reply.status === "success" && reply.image) {
     contentType = reply.contentType ?? contentType;
@@ -252,10 +262,12 @@ export async function runStep(inp: StepInput): Promise<{ step: TryOnStep; cached
         throw e;
       }
       if (p.status === "pending") continue;
+      if (p.status === "blocked") throw new TryOnError(BLOCKED_RESULT, "BLOCKED");
       if (p.status !== "success" || !p.image) throw new TryOnError(p.error ?? "The try-on did not work.", p.code ?? "TRYON_FAILED", p.status === "error");
       contentType = p.contentType ?? contentType;
       image = b64Blob(p.image, contentType);
       nextRef = p.nextRef;
+      nextToken = p.nextToken;
       nextRefExpiresAt = p.nextRefExpiresAt;
     }
   }
@@ -272,6 +284,7 @@ export async function runStep(inp: StepInput): Promise<{ step: TryOnStep; cached
     ...(await size(image)),
     timings: { engineMs, uploadMs },
     nextRef,
+    nextToken,
     nextRefExpiresAt,
     createdAt: Date.now(),
   };

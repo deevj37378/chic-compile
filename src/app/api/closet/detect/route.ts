@@ -1,3 +1,4 @@
+import { blockedGarmentName } from "@/lib/safety/text";
 import { FAST_VISION, GeminiError, generateJSON, hasGeminiKey, IMAGE_SAFETY } from "@/lib/server/gemini";
 import { errorResponse, json, sameOrigin, visitor } from "@/lib/server/http";
 import { spend } from "@/lib/server/limits";
@@ -24,6 +25,7 @@ For each item give:
   "partial" = part of it is hidden, folded, cut off by the photo edge or covered by another item;
   "crowded" = it hangs or lies among other clothes so a crop would also show neighbours or a hanger in front of it.
 - issue: when visibility is not "clear", say in a few words what is wrong ("only the sleeve shows", "other shirts overlap it")
+- restricted: true for underwear, bras, lingerie, swimwear (including swim trunks and board shorts made for swimming) and see-through garments (they are never added), else false
 If there is no clothing, return an empty list.
 ${IMAGE_SAFETY}`;
 
@@ -47,6 +49,7 @@ const SCHEMA = {
           warmth: { type: "INTEGER" },
           visibility: { type: "STRING", enum: ["clear", "partial", "crowded"] },
           issue: { type: "STRING" },
+          restricted: { type: "BOOLEAN" },
         },
         required: ["box_2d", "name", "type", "colour", "colourHex", "pattern", "formality", "season", "visibility"],
       },
@@ -55,11 +58,15 @@ const SCHEMA = {
   required: ["items"],
 };
 
-type Raw = { box_2d?: number[]; name?: string; type?: string; colour?: string; colourHex?: string; pattern?: string; formality?: string; season?: string; fabric?: string; warmth?: number; visibility?: string; issue?: string };
+type Raw = { box_2d?: number[]; name?: string; type?: string; colour?: string; colourHex?: string; pattern?: string; formality?: string; season?: string; fabric?: string; warmth?: number; visibility?: string; issue?: string; restricted?: boolean };
+
+/** Nobody is ever shown undressed: underwear, swimwear and see-through items are not added. */
+const isRestricted = (r: Raw) => r.restricted === true || blockedGarmentName(`${r.name ?? ""} ${r.type ?? ""}`);
 
 function clean(items: Raw[]): DetectedItem[] {
   const out: DetectedItem[] = [];
   for (const r of items.slice(0, 20)) {
+    if (isRestricted(r)) continue;
     const b = (r.box_2d ?? []).map((v) => Math.min(1000, Math.max(0, Math.round(Number(v) || 0))));
     if (b.length !== 4) continue;
     const [y0, x0, y1, x1] = b;
@@ -110,7 +117,8 @@ export async function POST(request: Request) {
   try {
     const t0 = Date.now();
     const r = await generateJSON<{ items?: Raw[] }>([{ inline_data: { mime_type: m[1], data: m[2] } }, { text: PROMPT }], SCHEMA, { thinking: "low", models: FAST_VISION, attemptMs: 20000 });
-    return json({ items: clean(r.items ?? []), ms: Date.now() - t0 }, 200, v.setCookie ? { "set-cookie": v.setCookie } : {});
+    const raw = r.items ?? [];
+    return json({ items: clean(raw), refused: raw.filter(isRestricted).length, ms: Date.now() - t0 }, 200, v.setCookie ? { "set-cookie": v.setCookie } : {});
   } catch (e) {
     const status = e instanceof GeminiError ? e.status : 502;
     return json({ error: e instanceof Error ? e.message : "Tagging failed", code: e instanceof GeminiError ? e.code : undefined }, status);

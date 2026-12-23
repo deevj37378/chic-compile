@@ -4,6 +4,7 @@
  * stylist's voice comes back as 24 kHz PCM, with captions both ways. Tool calls run the
  * same tools as the text stylist. If the connection drops it resumes where it left off.
  */
+import { checkText, SAFE_REPLY } from "../safety/text";
 import { runTool, type ToolContext } from "./tools";
 
 export type LiveEvent =
@@ -56,6 +57,9 @@ export class LiveSession {
   private closing = false;
   private youText = "";
   private herText = "";
+  /** the current spoken request was refused by the safety rule */
+  private refusing = false;
+  private refuseDone = false;
   private lastFrame = 0;
   private retries = 0;
   level = 0;
@@ -184,8 +188,29 @@ export class LiveSession {
       | undefined;
     if (sc) {
       if (sc.inputTranscription?.text) {
+        if (!this.youText && this.refuseDone) {
+          // a new request: the previous refusal is over
+          this.refusing = false;
+          this.refuseDone = false;
+        }
         this.youText += sc.inputTranscription.text;
         this.ui.onEvent({ type: "caption", who: "you", text: this.youText, final: false });
+        if (!this.refusing && checkText(this.youText).blocked) {
+          // refused in code: the model's answer to this turn is not played and no tool runs
+          this.refusing = true;
+          this.stopPlayback();
+          this.herText = "";
+          this.ui.onEvent({ type: "turn", who: "stylist", text: SAFE_REPLY });
+          this.ui.onEvent({ type: "caption", who: "stylist", text: SAFE_REPLY, final: true });
+        }
+      }
+      if (this.refusing) {
+        if (sc.turnComplete) {
+          this.flushYou();
+          this.refuseDone = true;
+          this.ui.onEvent({ type: "state", state: "listening" });
+        }
+        return;
       }
       if (sc.outputTranscription?.text) {
         if (this.youText) this.flushYou();
@@ -230,6 +255,10 @@ export class LiveSession {
   }
 
   private async runCalls(calls: { id: string; name: string; args?: Record<string, unknown> }[]) {
+    if (this.refusing) {
+      for (const c of calls) this.send({ toolResponse: { functionResponses: [{ id: c.id, name: c.name, response: { ok: false, error: "refused", say: SAFE_REPLY } }] } });
+      return;
+    }
     this.ui.onEvent({ type: "state", state: "thinking" });
     const ctx: ToolContext = { ...this.ui, progress: (t) => this.ui.onEvent({ type: "progress", text: t }) };
     for (const c of calls) {
@@ -282,6 +311,11 @@ export class LiveSession {
 
   /** Typed text during a live session. */
   sendText(text: string) {
+    if (checkText(text).blocked) {
+      this.ui.onEvent({ type: "turn", who: "you", text });
+      this.ui.onEvent({ type: "turn", who: "stylist", text: SAFE_REPLY });
+      return;
+    }
     this.stopPlayback();
     this.send({ realtimeInput: { text } });
     this.ui.onEvent({ type: "turn", who: "you", text });

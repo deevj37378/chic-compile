@@ -6,6 +6,8 @@ import path from "node:path";
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src");
 
 export async function resolve(spec, ctx, next) {
+  // "server-only" only matters to the Next.js bundler
+  if (spec === "server-only") return { url: "data:text/javascript,export {}", shortCircuit: true };
   let s = spec;
   if (s.startsWith("@/")) s = pathToFileURL(path.join(SRC, s.slice(2))).href;
   if ((s.startsWith(".") || s.startsWith("file:")) && !/\.[cm]?[jt]sx?$/.test(s)) {

@@ -11,7 +11,7 @@
     "shots": "node scripts/screenshots.mjs",
     "test:scroll": "node scripts/test-scroll.mjs",
     "test:closet": "node scripts/test-closet.mjs",
-    "test": "node --conditions=react-server --import ./test/register.mjs --test test/unit/*.test.ts",
+    "test": "node --import ./test/register.mjs --test test/unit/*.test.ts",
     "e2e": "node scripts/e2e-journey.mjs http://localhost:3200"
   },
   "dependencies": {

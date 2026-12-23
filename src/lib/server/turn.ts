@@ -45,6 +45,7 @@ export async function makeView(image: Buffer, deg: number, outfit: string, hfTok
 async function makeOneSide(image: Buffer, deg: number, outfit: string, hfToken?: string): Promise<Buffer> {
   const prompt = viewPrompt(deg, outfit);
   if (turnEngine() === "local") return localView(image, prompt);
+  if (process.env.DISABLE_HF === "1") throw new HttpError(503, "Turning views are switched off on this server right now.", "SWITCHED_OFF");
   try {
     const app = await Client.connect(TURN_SPACE, { token: (hfToken || process.env.HF_TOKEN || undefined) as `hf_${string}` | undefined });
     const r = await app.predict("/infer", {

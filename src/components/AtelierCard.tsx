@@ -219,7 +219,7 @@ export function AtelierCard() {
               Designer versions
             </button>
             <button className="btn btn-small" onClick={clearOutfit}>
-              Take it all off
+              Back to my photo
             </button>
           </div>
         </>

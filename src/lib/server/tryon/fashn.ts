@@ -19,7 +19,7 @@ const CATEGORY: Record<GarmentSlot, "tops" | "bottoms" | "one-pieces"> = {
 export const fashn: TryOnEngine = {
   id: "fashn",
   label: "FASHN VTON 1.5 (backup)",
-  configured: () => true, // a public Space; HF_TOKEN only raises the free GPU allowance
+  configured: () => process.env.DISABLE_HF !== "1", // a public Space; HF_TOKEN only raises the free GPU allowance
 
   async start(p: StartParams) {
     if (!("bytes" in p.person) || !("bytes" in p.garment)) throw new EngineError("INVALID_REQUEST", "The backup engine needs the images themselves.", 400);

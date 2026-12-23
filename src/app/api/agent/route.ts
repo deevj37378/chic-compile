@@ -8,6 +8,18 @@ import { AGENT_MODELS, GeminiError, generate, type Content } from "@/lib/server/
 import { spend } from "@/lib/server/limits";
 import { DECLARATIONS } from "@/lib/agent/decls";
 import { stylistSystem } from "@/lib/agent/prompt";
+import { checkText, SAFE_REPLY } from "@/lib/safety/text";
+
+/** The newest thing the visitor typed or said (skipping tool results). */
+function latestUserText(contents: Content[]) {
+  for (let i = contents.length - 1; i >= 0; i--) {
+    const m = contents[i];
+    if (m.role !== "user") continue;
+    const t = m.parts.map((p) => (p as { text?: string }).text ?? "").join(" ").trim();
+    if (t) return t;
+  }
+  return "";
+}
 
 export const maxDuration = 60;
 
@@ -35,6 +47,8 @@ export async function POST(request: Request) {
     const v = visitor(request);
     const b = await readJSON<Body>(request);
     const contents = validContents(b.contents);
+    // nobody is ever shown undressed: refused here, before the model or any tool can act
+    if (checkText(latestUserText(contents)).blocked) return json({ parts: [{ text: SAFE_REPLY }], model: "rule", refused: true, ms: 0 });
     await spend("model", v);
     const t0 = Date.now();
     const r = await generate(contents, {
@@ -45,6 +59,9 @@ export async function POST(request: Request) {
       thinking: "low",
       deadlineMs: 50000,
     });
+    // and the model may not ask a tool for something that rule forbids
+    const asks = r.parts.filter((p) => (p as { functionCall?: unknown }).functionCall);
+    if (asks.some((p) => checkText(JSON.stringify((p as { functionCall: unknown }).functionCall)).blocked)) return json({ parts: [{ text: SAFE_REPLY }], model: "rule", refused: true, ms: Date.now() - t0 });
     return json({ parts: r.parts, model: r.model, ms: Date.now() - t0 }, 200, v.setCookie ? { "set-cookie": v.setCookie } : {});
   } catch (e) {
     if (e instanceof GeminiError) return json({ error: e.message, code: e.code }, e.status);

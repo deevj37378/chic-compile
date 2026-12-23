@@ -115,6 +115,8 @@ export async function spend(name: LimitName, v: Visitor, by = 1) {
   const p = POLICIES[name]();
   const d = day();
   const what = MESSAGES[name];
+  // a site limit of 0 is an off switch for everyone, judges included (nothing is counted)
+  if (p.site <= 0) throw new HttpError(429, `${what[0].toUpperCase() + what.slice(1)} are switched off on this server right now.`, "SWITCHED_OFF", { limit: name });
   if (p.minute) {
     const m = await incr(`${name}:m:${v.id}:${Math.floor(Date.now() / 60000)}`, 120, by);
     if (m > p.minute) throw new HttpError(429, `Too many ${what} in a minute. Wait a moment and try again.`, "RATE_LIMITED", { limit: name });

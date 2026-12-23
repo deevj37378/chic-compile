@@ -73,6 +73,8 @@ export interface TryOnStep {
   check?: TryOnCheck;
   /** engine image id of this result, so the next layer can start without re-uploading */
   nextRef?: string;
+  /** signed by the server: this result passed the safety check */
+  nextToken?: string;
   nextRefExpiresAt?: string;
   createdAt: number;
 }

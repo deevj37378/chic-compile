@@ -6,6 +6,7 @@
 import { cleanImage, errorResponse, HttpError, json, readBody, sameOrigin, visitor } from "@/lib/server/http";
 import { EngineError, ENGINES } from "@/lib/server/tryon";
 import { spend } from "@/lib/server/limits";
+import { checkGarment, checkPerson, safeRef } from "@/lib/server/safety";
 
 export const maxDuration = 60;
 
@@ -24,8 +25,17 @@ export async function POST(request: Request) {
       format: "jpeg",
       quality: 92,
     });
+    // nobody is ever shown undressed: check before the picture can be used at all
+    const small = await cleanImage(img.buf, { maxSide: 768, minSide: 64, format: "jpeg", quality: 85 });
+    if (kind === "person") {
+      const ok = await checkPerson(small.buf, url.searchParams.get("source") === "result" ? "result" : "photo");
+      if (!ok.ok) throw new HttpError(422, ok.message, "NOT_ALLOWED", { reason: ok.reason });
+    } else {
+      const ok = await checkGarment(small.buf, (url.searchParams.get("title") ?? "").slice(0, 120));
+      if (!ok.ok) throw new HttpError(422, ok.message, "NOT_ALLOWED", { reason: ok.reason });
+    }
     const up = await ENGINES.clothsy.upload!(img, kind);
-    return json({ ref: up.ref, expiresAt: up.expiresAt, width: img.width, height: img.height, bytes: img.buf.length }, 200, v.setCookie ? { "set-cookie": v.setCookie } : {});
+    return json({ ref: up.ref, token: safeRef(kind, up.ref), expiresAt: up.expiresAt, width: img.width, height: img.height, bytes: img.buf.length }, 200, v.setCookie ? { "set-cookie": v.setCookie } : {});
   } catch (e) {
     if (e instanceof EngineError) return json({ error: e.message, code: e.code, retry: e.retryable }, e.status);
     return errorResponse(e);

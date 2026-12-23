@@ -3,6 +3,7 @@
  * tools the model asks for against the visitor's own data, return the results, repeat
  * until the model answers in words. Can be cancelled at any time.
  */
+import { checkText, SAFE_REPLY } from "../safety/text";
 import { DECLARATIONS } from "./decls";
 import { memoryText, runTool, type OptionCard, type ToolContext } from "./tools";
 
@@ -68,6 +69,11 @@ export class StylistConversation {
 
   async send(text: string, withSnapshot = true) {
     if (this.busy) this.cancel();
+    // nobody is ever shown undressed: refused here, no model and no tool
+    if (checkText(text).blocked) {
+      this.ui.onEvent({ type: "say", text: SAFE_REPLY });
+      return;
+    }
     this.ctrl = new AbortController();
     const signal = this.ctrl.signal;
     this.busy = true;

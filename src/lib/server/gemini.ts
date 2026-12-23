@@ -19,12 +19,12 @@ export const VISION_MODELS = ["gemini-3-flash-preview", "gemini-4-hydrogen", "ge
 export const AGENT_MODELS = ["gemini-3-flash-preview", "gemini-4-hydrogen", "gemini-helium", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-lite-latest"];
 
 export class GeminiError extends Error {
-  constructor(
-    message: string,
-    public status: number,
-    public code?: "daily-limit" | "busy" | "no-key" | "blocked",
-  ) {
+  status: number;
+  code?: "daily-limit" | "busy" | "no-key" | "blocked";
+  constructor(message: string, status: number, code?: "daily-limit" | "busy" | "no-key" | "blocked") {
     super(message);
+    this.status = status;
+    this.code = code;
   }
 }
 

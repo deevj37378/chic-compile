@@ -19,6 +19,7 @@ function isQuota(msg: string) {
 
 /** Call a Space endpoint, retrying transient failures and turning quota errors into QuotaError. */
 export async function callSpace(space: string, endpoint: string, payload: Record<string, unknown>, retries = 2) {
+  if (process.env.DISABLE_HF === "1") throw new Error("Hugging Face calls are switched off on this server (DISABLE_HF=1).");
   let last: unknown;
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
