@@ -1,0 +1,74 @@
+{
+ "files": {
+  "atelier.glb": "h/atelier.bedc1033b4b6.glb",
+  "atelier_albedo.webp": "h/atelier_albedo.a98bfc363044.webp",
+  "atelier_albedo_lo.webp": "h/atelier_albedo_lo.6c0148976e35.webp",
+  "atelier_light.webp": "h/atelier_light.34a366b3f35d.webp",
+  "atelier_light_lo.webp": "h/atelier_light_lo.d81e88756c62.webp",
+  "closet.glb": "h/closet.05bc8e9c328b.glb",
+  "closet_albedo.webp": "h/closet_albedo.e37718fea1fd.webp",
+  "closet_albedo_lo.webp": "h/closet_albedo_lo.8fb48ece3d34.webp",
+  "closet_light.webp": "h/closet_light.ee1e9b7e7434.webp",
+  "closet_light_lo.webp": "h/closet_light_lo.94794896321b.webp",
+  "ground.glb": "h/ground.d2db537e15f7.glb",
+  "ground_albedo.webp": "h/ground_albedo.5792abc20e44.webp",
+  "ground_albedo_lo.webp": "h/ground_albedo_lo.bc278617e249.webp",
+  "ground_light.webp": "h/ground_light.c5a3249a2235.webp",
+  "ground_light_lo.webp": "h/ground_light_lo.440d1a376621.webp",
+  "lookbook.glb": "h/lookbook.eea9973faa98.glb",
+  "lookbook_albedo.webp": "h/lookbook_albedo.1172336bd84b.webp",
+  "lookbook_albedo_lo.webp": "h/lookbook_albedo_lo.2d4ff7356c67.webp",
+  "lookbook_light.webp": "h/lookbook_light.46af642b18a3.webp",
+  "lookbook_light_lo.webp": "h/lookbook_light_lo.65f2bddb793e.webp"
+ },
+ "meta": {
+  "groundOpen": 0.6386387944221497
+ },
+ "props": [
+  {
+   "asset": "potted_plant_01",
+   "room": "closet",
+   "x": 6.5,
+   "y": 0.6,
+   "rot": 3.3399999999999954,
+   "scale": 1.0369110744471801,
+   "zmin": -0.013706624507904053
+  },
+  {
+   "asset": "potted_plant_01",
+   "room": "atelier",
+   "x": 13.5,
+   "y": 0.6,
+   "rot": 2.0999999999999934,
+   "scale": 1.2591063046858615,
+   "zmin": -0.013706624507904053
+  },
+  {
+   "asset": "potted_plant_02",
+   "room": "atelier",
+   "x": 7.5,
+   "y": 5.5,
+   "rot": 6.1999999999999975,
+   "scale": 1.3076887810276367,
+   "zmin": 0.00005296462768455967
+  },
+  {
+   "asset": "potted_plant_01",
+   "room": "lookbook",
+   "x": 5.6,
+   "y": 13.9,
+   "rot": 5.540000000000003,
+   "scale": 1.1850412279396343,
+   "zmin": -0.013706624507904053
+  },
+  {
+   "asset": "potted_plant_01",
+   "room": "lookbook",
+   "x": 14.4,
+   "y": 6.6,
+   "rot": 1.2799999999999896,
+   "scale": 1.0369110744471801,
+   "zmin": -0.013706624507904053
+  }
+ ]
+}

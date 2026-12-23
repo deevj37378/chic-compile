@@ -1,5 +1,6 @@
 "use client";
 
+import { roomsManifest, roomUrl, type RoomsManifest } from "@/lib/rooms";
 import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
@@ -12,7 +13,8 @@ import { Props } from "./Props";
 import { Mirrors } from "./Mirrors";
 import { registerCapture } from "./sceneBridge";
 import { getApp, subscribeApp } from "@/lib/app/state";
-import { ClosetRail } from "./ClosetRail";
+import { closeWardrobe, Wardrobes } from "./Wardrobe";
+import { camFocus, camFocusWanted } from "@/lib/camfocus";
 
 /* -------------------------------------------------------------------------- */
 /* shared uniforms                                                             */
@@ -81,8 +83,6 @@ const roomFrag = /* glsl */ `
 `;
 
 type RoomName = "closet" | "atelier" | "lookbook" | "ground";
-/** bump after re-baking rooms, so browsers do not keep the cached files */
-const ROOMS_V = "?v=2026-12-23";
 
 function loadTex(url: string, srgb: boolean) {
   return new Promise<THREE.Texture>((resolve, reject) => {
@@ -103,8 +103,8 @@ function loadTex(url: string, srgb: boolean) {
 }
 
 /** One baked room: low-res maps first, full-res when the camera gets near. */
-function BakedRoom({ name, hiFrom }: { name: RoomName; hiFrom: number }) {
-  const gltf = useLoader(GLTFLoader, `/rooms/${name}.glb${ROOMS_V}`);
+function BakedRoom({ name, hiFrom, m }: { name: RoomName; hiFrom: number; m: RoomsManifest }) {
+  const gltf = useLoader(GLTFLoader, roomUrl(m, `${name}.glb`));
   const [lo, setLo] = useState<{ light: THREE.Texture; albedo: THREE.Texture } | null>(null);
   const hiRequested = useRef(false);
   const ceilings = useRef<THREE.Mesh[]>([]);
@@ -133,7 +133,7 @@ function BakedRoom({ name, hiFrom }: { name: RoomName; hiFrom: number }) {
 
   useEffect(() => {
     let live = true;
-    Promise.all([loadTex(`/rooms/${name}_light_lo.webp${ROOMS_V}`, false), loadTex(`/rooms/${name}_albedo_lo.webp${ROOMS_V}`, true)]).then(
+    Promise.all([loadTex(roomUrl(m, `${name}_light_lo.webp`), false), loadTex(roomUrl(m, `${name}_albedo_lo.webp`), true)]).then(
       ([light, albedo]) => {
         if (!live) return;
         material.uniforms.lightMap.value = light;
@@ -144,7 +144,7 @@ function BakedRoom({ name, hiFrom }: { name: RoomName; hiFrom: number }) {
     return () => {
       live = false;
     };
-  }, [name, material]);
+  }, [name, material, m]);
 
   useFrame(({ camera }) => {
     // roof off from above, ceilings on once the camera is inside
@@ -152,7 +152,7 @@ function BakedRoom({ name, hiFrom }: { name: RoomName; hiFrom: number }) {
     for (const c of ceilings.current) c.visible = inside;
     if (!lo || hiRequested.current || tour.p < hiFrom) return;
     hiRequested.current = true;
-    Promise.all([loadTex(`/rooms/${name}_light.webp${ROOMS_V}`, false), loadTex(`/rooms/${name}_albedo.webp${ROOMS_V}`, true)]).then(
+    Promise.all([loadTex(roomUrl(m, `${name}_light.webp`), false), loadTex(roomUrl(m, `${name}_albedo.webp`), true)]).then(
       ([light, albedo]) => {
         material.uniforms.lightMap.value = light;
         material.uniforms.albedoMap.value = albedo;
@@ -245,6 +245,7 @@ function CameraRig() {
   const pos = useMemo(() => new THREE.Vector3(), []);
   const look = useMemo(() => new THREE.Vector3(), []);
   const drift = useRef({ x: 0, y: 0, tx: 0, ty: 0 });
+  const tmpV = useMemo(() => new THREE.Vector3(), []);
 
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
@@ -265,6 +266,15 @@ function CameraRig() {
       pos.fromArray(o.pos);
       look.fromArray(o.look);
       fov = o.fov;
+    }
+    // stepping up to an open wardrobe, blended over the tour; scrolling away closes it
+    if (camFocusWanted() && Math.abs(p - 2) > 0.35) closeWardrobe();
+    camFocus.w = tour.reducedMotion ? (camFocusWanted() ? 1 : 0) : THREE.MathUtils.damp(camFocus.w, camFocusWanted() ? 1 : 0, 3.2, dt);
+    if (camFocus.shot && camFocus.w > 1e-3) {
+      const e = camFocus.w * camFocus.w * (3 - 2 * camFocus.w);
+      pos.lerp(tmpV.fromArray(camFocus.shot.pos), e);
+      look.lerp(tmpV.fromArray(camFocus.shot.look), e);
+      fov = THREE.MathUtils.lerp(fov, camFocus.shot.fov, e);
     }
     const cam = camera as THREE.PerspectiveCamera;
     // keep the horizontal framing on tall (phone) screens
@@ -322,11 +332,14 @@ function Ready({ onReady }: { onReady: () => void }) {
 
 export default function Scene({ onReady }: { onReady: () => void }) {
   const [showFigure, setShowFigure] = useState(false);
+  const [m, setM] = useState<RoomsManifest | null>(null);
   useEffect(() => {
-    fetch("/rooms/meta.json")
-      .then((r) => r.json())
-      .then((m: { groundOpen: number }) => (shared.uGroundOpen.value = m.groundOpen))
-      .catch(() => {});
+    roomsManifest()
+      .then((mf) => {
+        if (typeof mf.meta.groundOpen === "number") shared.uGroundOpen.value = mf.meta.groundOpen;
+        setM(mf);
+      })
+      .catch((e) => console.error("The rooms could not be loaded", e));
   }, []);
   useEffect(() => {
     // fetch the figure only once the visitor heads into the house
@@ -352,13 +365,17 @@ export default function Scene({ onReady }: { onReady: () => void }) {
       <Backdrop />
       <CameraRig />
       <Suspense fallback={null}>
-        <BakedRoom name="ground" hiFrom={0} />
-        <BakedRoom name="closet" hiFrom={1.1} />
-        <BakedRoom name="atelier" hiFrom={1.9} />
-        <BakedRoom name="lookbook" hiFrom={2.8} />
-        <Ready onReady={onReady} />
+        {m && (
+          <>
+            <BakedRoom name="ground" hiFrom={0} m={m} />
+            <BakedRoom name="closet" hiFrom={1.1} m={m} />
+            <BakedRoom name="atelier" hiFrom={1.9} m={m} />
+            <BakedRoom name="lookbook" hiFrom={2.8} m={m} />
+            <Ready onReady={onReady} />
+          </>
+        )}
       </Suspense>
-      {showFigure && <ClosetRail />}
+      {showFigure && <Wardrobes />}
       {showFigure && <Props />}
       {showFigure && <Mirrors />}
       {showFigure && <Figure position={FIGURE_POS} facing={FIGURE_FACING} />}

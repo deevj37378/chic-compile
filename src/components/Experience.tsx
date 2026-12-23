@@ -7,6 +7,7 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { STOPS } from "@/lib/tour";
 import { getStop, setProgress, subscribe, tour } from "@/lib/progress";
 import { ClosetPanel } from "./closet/ClosetPanel";
+import { WardrobeCaptions } from "./Wardrobe";
 import { PeoplePanel } from "./PeoplePanel";
 import { AtelierCard } from "./AtelierCard";
 import { LookbookPanel, ComparePanel } from "./LookbookPanel";
@@ -215,6 +216,8 @@ export default function Experience() {
       <div className="stage" aria-hidden="true">
         <Scene onReady={onReady} />
       </div>
+      {/* captions on things in the room (the wardrobes), as real buttons */}
+      <WardrobeCaptions />
       <div className={`loader ${ready ? "is-done" : ""}`} role="status" aria-live="polite">
         <span>Opening the house…</span>
       </div>

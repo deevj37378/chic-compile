@@ -129,6 +129,11 @@ Zero Clothsy credits and zero Hugging Face runs: the test server runs with `LIMI
 - The photo check now also reports dark doorways, busy rooms and uneven light (one light message at a time).
 - MediaPipe files are fetched by `scripts/fetch-mediapipe.mjs` before dev/build (not committed: 40 MB).
 
+### 3. Room files can never mix old and new — done
+- `scripts/rooms-manifest.mjs` (run by the Blender build at the end) copies each room file to `public/rooms/h/<name>.<sha256-12>.<ext>` and writes `public/rooms/manifest.json` with the names, meta and props. The browser fetches the manifest with `no-store`; hashed files are served `max-age=31536000, immutable`. The old `?v=` query is gone.
+- `test/unit/rooms-manifest.test.ts` fails if any room file changes without the manifest (and therefore its name) changing, if the client loads an unhashed room file, or if the cache headers change.
+- `scripts/test-room-cache.mjs`: one Chrome profile, first visit, then a changed file + new manifest, second visit: the changed file was fetched under its new name (PASS, 24 Dec).
+
 ## Realism results (measured)
 **Try-on (Clothsy)**, sample model `public/samples/sample-person.jpg` (AI-generated, Z-Image-Turbo seed 1000):
 - Striped shirt alone: 16.2 s engine time, upload 0.26 s, download 0.95 s, 900×1600 output. Photoreal; face, hair, trousers and shoes kept; stripes kept; collar changed slightly.

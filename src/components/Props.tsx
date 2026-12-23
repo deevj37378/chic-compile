@@ -1,5 +1,6 @@
 "use client";
 
+import { roomsManifest } from "@/lib/rooms";
 import { useEffect, useState } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -68,9 +69,8 @@ export function Props({ after = true }: { after?: boolean }) {
   const [props, setProps] = useState<Prop[]>([]);
   useEffect(() => {
     if (!after) return;
-    fetch("/rooms/props.json")
-      .then((r) => (r.ok ? r.json() : []))
-      .then(setProps)
+    roomsManifest()
+      .then((m) => setProps(m.props as Prop[]))
       .catch(() => {});
   }, [after]);
   return (
