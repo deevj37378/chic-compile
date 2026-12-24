@@ -2666,3 +2666,7 @@ details.more > * + * {
 .fold-actions {
   margin-top: 6px;
 }
+/* panel labels on the light sheet: a darker saffron for 4.5:1 contrast */
+.sheet .card-index {
+  color: #8f4210;
+}
