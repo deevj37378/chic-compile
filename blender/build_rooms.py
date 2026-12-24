@@ -3,7 +3,7 @@
 Run (from the repo root):
     /Applications/Blender.app/Contents/MacOS/Blender -b -P blender/build_rooms.py -- [--samples N] [--res N] [--only closet,atelier]
 
-Output in public/rooms/:
+Output in rooms/ (published as hashed copies in public/rooms/h by scripts/rooms-manifest.mjs):
     <room>.glb              geometry, single UV set = lightmap UV (no materials needed)
     <room>_light.webp       baked irradiance (direct + indirect), encoded sqrt(L / (1 + L))
     <room>_albedo.webp      baked surface colour (sRGB)
@@ -40,7 +40,7 @@ SAMPLES = arg("--samples", 512)
 RES = arg("--res", 2048)
 ONLY = [s for s in arg("--only", "").split(",") if s]
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-OUT = os.path.join(ROOT, "public", "rooms")
+OUT = os.path.join(ROOT, "rooms")  # bake output (not served); scripts/rooms-manifest.mjs publishes hashed copies
 os.makedirs(OUT, exist_ok=True)
 
 H = 3.0  # wall height
