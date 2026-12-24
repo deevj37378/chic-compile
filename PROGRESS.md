@@ -193,6 +193,13 @@ Zero Clothsy credits and zero Hugging Face runs: the test server runs with `LIMI
 - Tone: no "GPU", "engine", "Space", "score" or "midnight UTC/Pacific" in messages people see; Details says "Made by: main service / free backup".
 - Accessibility: axe-core scan (`scripts/a11y.mjs`) of all five rooms and the closet, looks, data, photo and stylist panels: 0 problems (it found landmark issues, now fixed: panel headers were counted as page banners). Focus rings, labels, keyboard and reduced motion were already in place.
 
+### 11. Finish — done (24 Dec)
+- Tested as a new visitor (fresh browser profile, `scripts/shoot-new-user.mjs`) and as an existing user (`scripts/shoot-rooms.mjs`, `shoot-wardrobe.mjs`, `shoot-looks.mjs`, `shoot-atelier.mjs`), desktop 1440×900 and phone 390×844, on the production build. Every screenshot was looked at; fixes made from them: phone intro text hidden under the stylist buttons, room names spilling out of the dot pill, phone room label hitting the stylist buttons, step number in the first-visit strip.
+- Production: ready in ~0.9 s, no page errors, 60 fps in the Atelier (headless); `/dev/figure` returns 404.
+- Paid path prepared, not run: `test/unit/clothsy-paid-path.test.ts` runs the real Clothsy client against a fake network and checks two uploads, exactly one start with consent, the exact title and an idempotency key, https only, and the result fetched and re-uploaded for the next layer. Clothsy credits read 5 before and after (free `GET /account`).
+- `npm test` 49 passing, `tsc` clean, `next build` passing; port 3200 runs the production build with `LIMIT_TRYON_SITE=0 DISABLE_HF=1` (no try-on or Hugging Face run can start). Port 3000 untouched.
+- Still weak (honest): the closet and Lookbook look warm and orange-brown with a blown-out window in the Lookbook (they were not rebaked to the Atelier's neutral standard); every room still reads as a render. Turning and the free backup are untested (no Hugging Face runs allowed). Kurtas, sarees and lehengas untested (no photos).
+
 ## Realism results (measured)
 **Try-on (Clothsy)**, sample model `public/samples/sample-person.jpg` (AI-generated, Z-Image-Turbo seed 1000):
 - Striped shirt alone: 16.2 s engine time, upload 0.26 s, download 0.95 s, 900×1600 output. Photoreal; face, hair, trousers and shoes kept; stripes kept; collar changed slightly.

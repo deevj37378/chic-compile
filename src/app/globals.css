@@ -312,7 +312,7 @@ html::-webkit-scrollbar {
     font-size: 0.86rem;
   }
   .hero {
-    bottom: calc(var(--gutter) + 52px);
+    bottom: calc(var(--gutter) + 104px); /* above the stylist buttons */
   }
 }
 
@@ -2373,7 +2373,7 @@ details.more > * + * {
 @media (min-width: 900px) {
   /* wide screens: every room is named under its dot */
   .dots {
-    padding: 4px 14px 18px;
+    padding: 4px 34px 18px;
     border-radius: 18px;
   }
   .dot-label {
