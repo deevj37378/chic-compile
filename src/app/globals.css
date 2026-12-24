@@ -2437,3 +2437,12 @@ details.more > * + * {
     max-width: 30vw;
   }
 }
+.first-steps .btn {
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  /* phones: the room's name is in its card; a floating label would hit the stylist buttons */
+  .dot-label {
+    display: none;
+  }
+}

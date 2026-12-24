@@ -264,7 +264,7 @@ export default function Experience() {
             ))}
           </span>
           <span className="first-text">
-            Step {doneSteps + 1} of 3{person?.sample && !ownPhoto ? " · looking around with the AI sample model" : ""}
+            Step {steps.indexOf(nextStep) + 1} of 3{person?.sample && !ownPhoto ? " · looking around with the AI sample model" : ""}
           </span>
           <button className="btn btn-small btn-primary" onClick={nextStep.act}>
             {nextStep.label}
