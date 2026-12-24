@@ -116,6 +116,14 @@ export async function remaining(name: LimitName, v: Visitor): Promise<Remaining>
   return { name, remaining: off ? 0 : Math.max(0, left), limit, durable: durable() , off };
 }
 
+/** Refuse at once (nothing counted) when this is switched off, or needs the access code. */
+export function gate(name: LimitName, v: Visitor) {
+  const p = POLICIES[name]();
+  const what = MESSAGES[name];
+  if (p.site <= 0) throw new HttpError(429, `${what[0].toUpperCase() + what.slice(1)} are switched off on this server right now.`, "SWITCHED_OFF", { limit: name });
+  if (!v.judge && p.visitor <= 0) throw new HttpError(403, `Live ${what} need an access code.`, "NEEDS_CODE", { limit: name });
+}
+
 /**
  * Spend one use or throw a 429 that says plainly which limit was reached.
  * Judges (access code) draw from their own allowance and skip the site-wide cap.

@@ -6,7 +6,7 @@ import { checkGarment, checkPerson, requireSafeRef } from "@/lib/server/safety";
 import { BLOCKED_GARMENT, blockedGarmentName } from "@/lib/safety/text";
 import { cleanImage, errorResponse, fromDataUrl, HttpError, json, readJSON, sameOrigin, visitor } from "@/lib/server/http";
 import { engine, EngineError, type GarmentSlot, type StartParams } from "@/lib/server/tryon";
-import { refund, spend } from "@/lib/server/limits";
+import { gate, refund, spend } from "@/lib/server/limits";
 
 export const maxDuration = 300;
 
@@ -51,6 +51,8 @@ export async function POST(request: Request) {
     if (!/^[A-Za-z0-9_-]{8,128}$/.test(key)) throw new HttpError(400, "Missing request key.");
     const e = engine(b.engine);
     if (!e.configured()) throw new HttpError(503, `${e.label} is not set up on this server.`, "NOT_CONFIGURED");
+    // no access code (or switched off): refuse before any photo is checked or sent anywhere
+    gate(e.id === "clothsy" ? "tryon" : "gpu", v);
     const title = String(b.title ?? "Garment").replace(/[^\p{L}\p{N} ,.'()&/-]/gu, "").slice(0, 120) || "Garment";
     if (blockedGarmentName(title)) throw new HttpError(422, BLOCKED_GARMENT, "NOT_ALLOWED", { reason: "name" });
     const params: StartParams = {
@@ -60,8 +62,9 @@ export async function POST(request: Request) {
       slot,
       key,
     };
-    spent = e.id === "clothsy" ? "tryon" : "gpu";
-    await spend(spent, v);
+    const kind = e.id === "clothsy" ? "tryon" : "gpu";
+    await spend(kind, v);
+    spent = kind; // only after it was really counted, so a refusal is never "refunded"
     const t0 = Date.now();
     const r = await e.start(params);
     if ("status" in r) {

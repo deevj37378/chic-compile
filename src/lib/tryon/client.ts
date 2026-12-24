@@ -4,6 +4,7 @@
  * every 2 seconds, measures how long each part takes and checks each result.
  */
 import { localiseReset } from "@/lib/reset";
+import { getApp } from "@/lib/app/state";
 import { garmentTitle } from "./judge";
 import { getMeta, one, patch, put, setMeta } from "../closet/db";
 import type { Garment } from "../closet/types";
@@ -140,6 +141,8 @@ async function uploadRef(kind: "person" | "garment", hash: string, blob: () => P
 
 /** Start uploading the person photo the moment it is chosen, so the first try-on starts sooner. */
 export function preupload(p: Person) {
+  // only when live try-ons are possible for this visitor (otherwise the photo stays here)
+  if (getApp().quota?.tryonOff) return Promise.resolve(null);
   return refFor("person", p.hash, async () => p.prepared).catch(() => null);
 }
 

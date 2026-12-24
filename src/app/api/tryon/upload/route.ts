@@ -5,7 +5,7 @@
  */
 import { cleanImage, errorResponse, HttpError, json, readBody, sameOrigin, visitor } from "@/lib/server/http";
 import { EngineError, ENGINES } from "@/lib/server/tryon";
-import { spend } from "@/lib/server/limits";
+import { gate, spend } from "@/lib/server/limits";
 import { checkGarment, checkPerson, safeRef } from "@/lib/server/safety";
 
 export const maxDuration = 60;
@@ -18,6 +18,8 @@ export async function POST(request: Request) {
     const kind = url.searchParams.get("kind") === "person" ? "person" : "garment";
     if (kind === "person" && request.headers.get("x-consent") !== "adult-own-photo")
       throw new HttpError(403, "Please confirm you are an adult and this is your own photo first.", "CONSENT_REQUIRED");
+    // no live try-ons for this visitor: their photo is not sent to the try-on service at all
+    gate("tryon", v);
     await spend("model", v); // uploads are free at Clothsy but still worth a burst limit
     const img = await cleanImage(await readBody(request), {
       maxSide: kind === "person" ? 1600 : 1280,
