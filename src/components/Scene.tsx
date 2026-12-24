@@ -57,6 +57,8 @@ const roomFrag = /* glsl */ `
   uniform float uGroundOpen;
   uniform vec3 uFadeColour;
   uniform vec3 uTint;
+  uniform vec3 uGrade;      // per room white balance (Closet and Lookbook bake warm)
+  uniform float uSat;       // per room saturation
   varying vec2 vUv;
   varying vec3 vWorld;
   void main() {
@@ -69,6 +71,12 @@ const roomFrag = /* glsl */ `
     float lum = dot(L, vec3(0.2126, 0.7152, 0.0722));
     L = mix(vec3(lum), L, uColour);
     vec3 col = base * L * uExposure * mix(vec3(1.0), uTint, uColour);
+    // neutral oak and walls: cooler white balance, less saturation, soft highlights (no blown windows)
+    vec3 graded = col * uGrade;
+    float gl = dot(graded, vec3(0.2126, 0.7152, 0.0722));
+    graded = mix(vec3(gl), graded, uSat);
+    graded = graded / (1.0 + max(gl - 0.85, 0.0) * 0.8);
+    col = mix(col, graded, uColour);
     float a = 1.0;
     if (uFade > 0.5) {
       // ground: the backdrop colour, darkened only where the house casts shade
@@ -125,6 +133,8 @@ function BakedRoom({ name, hiFrom, m }: { name: RoomName; hiFrom: number; m: Roo
           uFadeColour: { value: STUDIO },
           uGroundOpen: shared.uGroundOpen,
           uTint: shared.uTint,
+          uGrade: { value: name === "closet" ? new THREE.Vector3(0.9, 0.97, 1.12) : name === "lookbook" ? new THREE.Vector3(0.93, 0.98, 1.08) : new THREE.Vector3(1, 1, 1) },
+          uSat: { value: name === "closet" ? 0.68 : name === "lookbook" ? 0.78 : 1 },
         },
         transparent: false,
         depthWrite: true,
@@ -167,7 +177,7 @@ function BakedRoom({ name, hiFrom, m }: { name: RoomName; hiFrom: number; m: Roo
     ceilings.current = [];
     const root = gltf.scene.clone(true);
     const cap = new THREE.MeshBasicMaterial({ color: "#f4f1ec" });
-    const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.9, 0.8).multiplyScalar(4) });
+    const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.96, 0.9).multiplyScalar(3) });
     root.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
@@ -213,13 +223,14 @@ function Backdrop() {
             // sun sits low in the south-west (three.js: -x, +z)
             vec3 sunDir = normalize(vec3(-0.85, 0.22, 0.55));
             float s = max(dot(normalize(vDir), sunDir), 0.0);
-            vec3 horizon = vec3(1.0, 0.70, 0.44);
-            vec3 mid = vec3(0.98, 0.84, 0.70);
-            vec3 high = vec3(0.50, 0.62, 0.82);
+            // a soft daytime sky through the windows (not a sunset): never orange or blown out
+            vec3 horizon = vec3(0.86, 0.85, 0.82);
+            vec3 mid = vec3(0.80, 0.84, 0.88);
+            vec3 high = vec3(0.58, 0.68, 0.82);
             vec3 sky = mix(horizon, mid, smoothstep(0.0, 0.18, h));
             sky = mix(sky, high, smoothstep(0.12, 0.65, h));
             sky = mix(sky, vec3(0.62, 0.50, 0.42), smoothstep(0.0, -0.25, h));
-            sky += vec3(1.0, 0.7, 0.4) * (pow(s, 12.0) * 0.9 + pow(s, 400.0) * 3.0);
+            sky += vec3(1.0, 0.92, 0.8) * (pow(s, 12.0) * 0.25 + pow(s, 400.0) * 0.8);
             vec3 col = mix(uStudio, sky, uInterior);
             gl_FragColor = vec4(col, 1.0);
             #include <tonemapping_fragment>

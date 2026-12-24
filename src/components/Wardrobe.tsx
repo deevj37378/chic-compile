@@ -34,13 +34,25 @@ export const WARDROBES: Spec[] = [
 const OPEN = THREE.MathUtils.degToRad(105);
 
 let oakTex: THREE.Texture | null = null;
+/** Natural oak: the photo texture with its orange taken down (less saturation, a little lighter). */
 function oak() {
   if (oakTex) return oakTex;
-  oakTex = new THREE.TextureLoader().load("/textures/oak.webp");
-  oakTex.colorSpace = THREE.SRGBColorSpace;
-  oakTex.wrapS = oakTex.wrapT = THREE.RepeatWrapping;
-  oakTex.anisotropy = 4;
-  return oakTex;
+  const tex = new THREE.Texture();
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  new THREE.ImageLoader().load("/textures/oak.webp", (img) => {
+    const c = document.createElement("canvas");
+    c.width = img.width;
+    c.height = img.height;
+    const g = c.getContext("2d")!;
+    g.filter = "saturate(0.62) brightness(1.08) sepia(0.06)";
+    g.drawImage(img, 0, 0);
+    tex.image = c;
+    tex.needsUpdate = true;
+  });
+  oakTex = tex;
+  return tex;
 }
 
 /** Open a wardrobe: doors, light and camera first, then the grid. */
@@ -62,14 +74,21 @@ function Doors({ spec, open }: { spec: Spec; open: boolean }) {
   const hDoor = spec.h - 0.15;
   const z = -spec.y + 0.012;
   const leaves = useRef<THREE.Group[]>([]);
-  const glow = useRef<THREE.MeshBasicMaterial>(null);
+  const light = useRef<THREE.PointLight>(null);
   const [hover, setHover] = useState(false);
   const mat = useMemo(() => {
     const t = oak().clone();
     t.needsUpdate = true;
     t.repeat.set(w / 2.4, hDoor / 2.4);
-    return new THREE.MeshStandardMaterial({ map: t, color: new THREE.Color(1.18, 1.1, 1.02), roughness: 0.5, metalness: 0 });
+    return new THREE.MeshStandardMaterial({ map: t, color: new THREE.Color(1.3, 1.25, 1.18), roughness: 0.5, metalness: 0 });
   }, [w, hDoor]);
+  // the back of each bay: the same oak, a shade darker, lit softly from inside when open
+  const backMat = useMemo(() => {
+    const t = oak().clone();
+    t.needsUpdate = true;
+    t.repeat.set((spec.x1 - spec.x0) / 2.4, spec.h / 2.4);
+    return new THREE.MeshStandardMaterial({ map: t, color: new THREE.Color(0.78, 0.75, 0.72), roughness: 0.6, metalness: 0, emissive: new THREE.Color(1, 0.94, 0.86), emissiveMap: t, emissiveIntensity: 0 });
+  }, [spec.x0, spec.x1, spec.h]);
   const brass = useMemo(() => new THREE.MeshStandardMaterial({ color: new THREE.Color(0.75, 0.58, 0.3), metalness: 0.9, roughness: 0.3 }), []);
   const t = useRef(0);
   useFrame((_, dt) => {
@@ -81,7 +100,8 @@ function Doors({ spec, open }: { spec: Spec; open: boolean }) {
       const left = i % 2 === 0;
       g.rotation.y = (left ? -1 : 1) * OPEN * ease;
     });
-    if (glow.current) glow.current.opacity = 0.55 * Math.min(1, t.current * 1.4);
+    backMat.emissiveIntensity = 0.32 * Math.min(1, t.current * 1.4);
+    if (light.current) light.current.intensity = 1.6 * Math.min(1, t.current * 1.4);
   });
   return (
     <group
@@ -89,11 +109,11 @@ function Doors({ spec, open }: { spec: Spec; open: boolean }) {
       onPointerOver={() => ((document.body.style.cursor = "pointer"), setHover(true))}
       onPointerOut={() => ((document.body.style.cursor = ""), setHover(false))}
     >
-      {/* warm light inside, on when the doors open */}
-      <mesh position={[(spec.x0 + spec.x1) / 2, spec.h / 2 + 0.05, -spec.y - spec.d + 0.03]}>
-        <planeGeometry args={[spec.x1 - spec.x0 - 0.08, spec.h - 0.2]} />
-        <meshBasicMaterial ref={glow} color={new THREE.Color(1, 0.93, 0.82)} transparent opacity={0} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+      {/* oak back panel, softly lit from inside when the doors open */}
+      <mesh position={[(spec.x0 + spec.x1) / 2, spec.h / 2 + 0.05, -spec.y - spec.d + 0.03]} material={backMat}>
+        <planeGeometry args={[spec.x1 - spec.x0 - 0.04, spec.h - 0.12]} />
       </mesh>
+      <pointLight ref={light} position={[(spec.x0 + spec.x1) / 2, spec.h - 0.25, -spec.y - spec.d * 0.45]} color={new THREE.Color(1, 0.95, 0.88)} intensity={0} distance={2.4} decay={2} />
       {Array.from({ length: spec.doors }, (_, i) => {
         const left = i % 2 === 0;
         const hingeX = spec.x0 + 0.005 + (left ? i * w : (i + 1) * w);
