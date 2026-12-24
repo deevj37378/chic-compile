@@ -409,10 +409,10 @@ export async function runTool(name: string, args: Json, ctx: ToolContext): Promi
         ok: true,
         suggestions: list.map((c) => ({
           description: `${c.colour} ${TYPE_LABEL[c.type].toLowerCase()} (${c.formality})`,
-          new_outfits: c.unlocks,
-          search: `https://www.google.com/search?tbm=shop&q=${encodeURIComponent(`${c.colour} ${c.formality === "formal" ? "formal " : ""}${TYPE_LABEL[c.type].toLowerCase()}`)}`,
+          ...(c.kind === "completes" ? { outfits_it_finishes: c.unlocks } : { new_outfits: c.unlocks }),
+          search_query: `${c.colour} ${c.formality === "formal" ? "formal " : ""}${TYPE_LABEL[c.type].toLowerCase()}`,
         })),
-        note: "Counts are computed by the same outfit rules the stylist uses. Never name a product, price or shop.",
+        note: "Counts are computed by the same outfit rules the stylist uses. Each idea is a different kind of garment. To show real products, call search_shops with an idea's search_query. Never invent a product, price or shop.",
       };
     }
     case "remember_preference": {

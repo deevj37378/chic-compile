@@ -272,27 +272,92 @@ export function outfitsUnlocked(closet: Garment[], c: Candidate, need: Need = {}
   return combinations([...closet, candidate], { ...need, mustInclude: ["__candidate__"] }).length;
 }
 
-/** Closet gaps, best first: types that unlock the most new outfits in neutral colours. */
-export function gaps(closet: Garment[], need: Need = {}): (Candidate & { unlocks: number })[] {
-  const colours = [
-    { colour: "white", colourHex: "#f2f0eb" },
-    { colour: "black", colourHex: "#1c1c1e" },
-    { colour: "navy", colourHex: "#1f2a44" },
-    { colour: "beige", colourHex: "#cdb79a" },
-    { colour: "denim blue", colourHex: "#3b5a80" },
-  ];
-  const types: GarmentType[] = ["shirt", "tshirt", "trousers", "jeans", "skirt", "jacket", "dress", "kurta"];
-  const formality: Garment["formality"][] = ["casual", "smart-casual", "formal"];
-  const out: (Candidate & { unlocks: number })[] = [];
+/**
+ * Closet gaps, best first. At most one idea per garment type (its best colour and formality),
+ * and the list covers a bottom, shoes, a layer and something formal whenever those help.
+ * `unlocks` is new outfits (same rules as the stylist); for shoes it is outfits they complete.
+ */
+export type Idea = Candidate & { unlocks: number; kind: "adds" | "completes" };
+const NEUTRALS = [
+  { colour: "white", colourHex: "#f2f0eb" },
+  { colour: "black", colourHex: "#1c1c1e" },
+  { colour: "navy", colourHex: "#1f2a44" },
+  { colour: "beige", colourHex: "#cdb79a" },
+  { colour: "denim blue", colourHex: "#3b5a80" },
+];
+const SHOE_COLOURS = [
+  { colour: "white", colourHex: "#f2f0eb" },
+  { colour: "black", colourHex: "#1c1c1e" },
+  { colour: "tan", colourHex: "#a8754a" },
+];
+const FORMALITIES: Garment["formality"][] = ["casual", "smart-casual", "formal"];
+/** the colours each kind of piece is most useful in, best first */
+const PREFERRED: Partial<Record<GarmentType, string[]>> = {
+  shirt: ["white", "navy", "black"],
+  tshirt: ["white", "black", "navy"],
+  kurta: ["white", "navy", "beige"],
+  trousers: ["beige", "navy", "black"],
+  jeans: ["denim blue", "black"],
+  skirt: ["black", "beige", "navy"],
+  jacket: ["navy", "black", "beige"],
+  sweater: ["navy", "beige", "black"],
+  coat: ["beige", "black", "navy"],
+  dress: ["black", "navy", "white"],
+  shoes: ["tan", "white", "black"],
+};
+const LAYER: GarmentType[] = ["jacket", "sweater", "coat"];
+const BOTTOM: GarmentType[] = ["trousers", "jeans", "skirt"];
+
+/** outfits a pair of shoes would finish: those with no shoes, or none near their formality */
+function shoesComplete(closet: Garment[], c: Candidate, need: Need) {
+  const f = FORMALITY_RANK[c.formality];
+  return combinations(closet, need).filter((o) => {
+    const set = o.garmentIds.map((id) => closet.find((g) => g.id === id)!).filter(Boolean);
+    const want = avgFormality(set);
+    if (Math.abs(f - want) > 0.75) return false;
+    const have = o.shoesId ? closet.find((g) => g.id === o.shoesId) : undefined;
+    return !have || Math.abs(FORMALITY_RANK[have.formality] - want) > 0.75;
+  }).length;
+}
+
+export function gaps(closet: Garment[], need: Need = {}): Idea[] {
+  const types: GarmentType[] = ["shirt", "tshirt", "kurta", "trousers", "jeans", "skirt", "jacket", "sweater", "coat", "dress", "shoes"];
+  const best = new Map<GarmentType, Idea>();
+  const usual = closet.length ? Math.round(avgFormality(closet)) : 0;
+  const rank = (type: GarmentType, colour: string, f: Garment["formality"]) => {
+    const order = PREFERRED[type] ?? [];
+    const ci = order.indexOf(colour);
+    return (ci < 0 ? 9 : ci) + Math.abs(FORMALITY_RANK[f] - usual) * 0.5;
+  };
   for (const type of types)
-    for (const col of colours)
-      for (const f of formality) {
+    for (const col of type === "shoes" ? SHOE_COLOURS : NEUTRALS)
+      for (const f of type === "jeans" ? (["casual"] as Garment["formality"][]) : FORMALITIES) {
         if (closet.some((g) => g.type === type && g.formality === f && hueClose(g.colourHex, col.colourHex))) continue; // already owned
         const c: Candidate = { type, ...col, formality: f };
-        const unlocks = outfitsUnlocked(closet, c, need);
-        if (unlocks > 0) out.push({ ...c, unlocks });
+        const unlocks = type === "shoes" ? shoesComplete(closet, c, need) : outfitsUnlocked(closet, c, need);
+        if (unlocks <= 0) continue;
+        const prev = best.get(type);
+        // ties go to the most useful colour for that piece, at the closet's usual formality
+        if (!prev || unlocks > prev.unlocks || (unlocks === prev.unlocks && rank(type, col.colour, f) < rank(type, prev.colour, prev.formality)))
+          best.set(type, { ...c, unlocks, kind: type === "shoes" ? "completes" : "adds" });
       }
-  return varied(out.sort((a, b) => b.unlocks - a.unlocks));
+  // no formal pieces at all: the layer idea is a formal one (a blazer) when that helps
+  if (!closet.some((g) => g.formality === "formal")) {
+    for (const col of [NEUTRALS[2], NEUTRALS[1]]) {
+      const c: Candidate = { type: "jacket", ...col, formality: "formal" };
+      const unlocks = outfitsUnlocked(closet, c, need);
+      if (unlocks > 0 && (!best.get("jacket") || best.get("jacket")!.formality !== "formal")) {
+        best.set("jacket", { ...c, unlocks, kind: "adds" });
+        break;
+      }
+    }
+  }
+  const all = [...best.values()].sort((a, b) => b.unlocks - a.unlocks);
+  const pick = (ok: (i: Idea) => boolean) => all.find(ok);
+  const must = [pick((i) => BOTTOM.includes(i.type)), pick((i) => i.type === "shoes"), pick((i) => LAYER.includes(i.type)), pick((i) => i.formality === "formal")].filter(Boolean) as Idea[];
+  const out: Idea[] = [];
+  for (const i of [...must, ...all]) if (!out.includes(i) && out.length < 6) out.push(i);
+  return out.sort((a, b) => b.unlocks - a.unlocks);
 }
 
 /** Varied ideas: one per type and colour (best formality), at most two per type, best first. */

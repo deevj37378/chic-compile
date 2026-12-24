@@ -70,7 +70,7 @@ test("purchase counts come from the same rules", () => {
   assert.equal(outfitsUnlocked(closet, { type: "dress", colour: "black", colourHex: "#111111", formality: "casual" }), 2);
   const list = gaps(closet);
   assert.ok(list.length > 0 && list[0].unlocks >= list.at(-1)!.unlocks);
-  assert.ok(list.every((c) => c.unlocks === outfitsUnlocked(closet, c)));
+  assert.ok(list.filter((c) => c.kind === "adds").every((c) => c.unlocks === outfitsUnlocked(closet, c)));
 });
 
 test("similar owned and duplicates", () => {
@@ -112,4 +112,22 @@ test("colour harmony and try-on slots", () => {
   assert.equal(tryOnSlot("shoes"), null);
   assert.equal(tryOnSlot("saree"), "one-piece");
   assert.equal(tryOnSlot("coat"), "outer");
+});
+
+test("what to buy next: one idea per type, covering bottoms, shoes, a layer and something formal", () => {
+  // four pieces, like the visitor on 24 Dec
+  const four = [
+    g({ id: "t1", type: "tshirt", colour: "grey", colourHex: "#8a8a8a", formality: "casual" }),
+    g({ id: "s1", type: "shirt", colour: "light blue", colourHex: "#a9c4e0", formality: "smart-casual" }),
+    g({ id: "j1", type: "jeans", colour: "blue", colourHex: "#3b5a80", formality: "casual" }),
+    g({ id: "k1", type: "kurta", colour: "rust", colourHex: "#a0522d", formality: "festive" }),
+  ];
+  const list = gaps(four);
+  const types = list.map((i) => i.type);
+  assert.equal(new Set(types).size, types.length, `one per type: ${types}`);
+  assert.ok(list.some((i) => ["trousers", "jeans", "skirt"].includes(i.type)), "a bottom");
+  assert.ok(list.some((i) => i.type === "shoes"), "shoes");
+  assert.ok(list.some((i) => ["jacket", "sweater", "coat"].includes(i.type)), "a layer");
+  assert.ok(list.some((i) => i.formality === "formal"), "something formal");
+  assert.ok(list.length <= 6);
 });

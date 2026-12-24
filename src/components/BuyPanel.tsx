@@ -63,7 +63,7 @@ export function BuyPanel({ open, onClose }: { open: boolean; onClose: () => void
                       {c.colour} {TYPE_LABEL[c.type].toLowerCase()}
                     </strong>{" "}
                     <span className="muted">({c.formality})</span>
-                    <span className="buy-count">+{c.unlocks} outfits</span>
+                    <span className="buy-count">{c.kind === "completes" ? `finishes ${c.unlocks} outfits` : `+${c.unlocks} outfits`}</span>
                   </span>
                   <button className="btn btn-small" aria-expanded={shown === i} onClick={() => show(i, `${c.colour} ${TYPE_LABEL[c.type].toLowerCase()}`, c.formality)}>
                     {shown === i ? "Hide" : "Real products"}
