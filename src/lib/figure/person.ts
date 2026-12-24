@@ -43,11 +43,29 @@ export interface PersonFigure {
 }
 
 const BASE = "/mediapipe";
+
+/**
+ * MediaPipe's WebAssembly reports usage to Google (odml.pa.googleapis.com). Nothing from this
+ * app is sent there: the request is answered here with "no content" (the site's
+ * Content-Security-Policy would block it anyway, but noisily).
+ */
+let telemetryOff = false;
+function noTelemetry() {
+  if (telemetryOff || typeof window === "undefined") return;
+  telemetryOff = true;
+  const real = window.fetch.bind(window);
+  window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url.startsWith("https://odml.pa.googleapis.com/")) return Promise.resolve(new Response(null, { status: 204 }));
+    return real(input, init);
+  }) as typeof fetch;
+}
 type Vision = typeof import("@mediapipe/tasks-vision");
 let tools: Promise<{ seg: import("@mediapipe/tasks-vision").ImageSegmenter; pose: import("@mediapipe/tasks-vision").PoseLandmarker }> | null = null;
 
 function loadTools() {
   tools ??= (async () => {
+    noTelemetry();
     const v: Vision = await import("@mediapipe/tasks-vision");
     const { fetchWithProgress } = await import("./progress");
     // the model files are fetched here (with progress shown) and handed over as buffers

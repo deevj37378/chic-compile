@@ -1,0 +1,112 @@
+// A new visitor on the public site: sample model, 4 clothes added from CC0 photos (Gemini tagging,
+// free), wardrobe, accessories, What to buy next, then a try-on attempt without the access code
+// and a wrong code. No try-on credit can be spent: the server refuses without the code.
+// node scripts/test-live-journey.mjs [url] [desktop|phone]
+import { chromium } from "playwright";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+const [url = "https://chic-compile.vercel.app", kind = "desktop"] = process.argv.slice(2);
+const phone = kind === "phone";
+const dir = mkdtempSync(join(tmpdir(), "cc-live-"));
+const ctx = await chromium.launchPersistentContext(dir, { channel: "chrome", args: ["--enable-unsafe-webgpu"], ...(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1440, height: 900 } }) });
+const pg = ctx.pages()[0];
+const errors = [], consoleErr = [], tryonCalls = [];
+pg.on("pageerror", (e) => errors.push(e.message));
+pg.on("console", (m) => m.type() === "error" && consoleErr.push(m.text().slice(0, 200)));
+pg.on("response", (r) => /\/api\/tryon\/(start|upload)/.test(r.url()) && tryonCalls.push(`${r.status()} ${new URL(r.url()).pathname}`));
+let failed = 0;
+const ok = (c, m) => (console.log(`${c ? "PASS" : "FAIL"} ${m}`), c || failed++);
+const shot = (n) => pg.screenshot({ path: `private/shots/live-${kind}-${n}.png` });
+await pg.goto(url);
+await pg.locator(".loader.is-done").waitFor({ state: "attached", timeout: 90000 });
+
+// sample model
+await pg.locator("button.you").click();
+await pg.locator(".consent input[type=checkbox]").nth(0).check();
+await pg.locator(".consent input[type=checkbox]").nth(1).check();
+await pg.getByRole("button", { name: "Agree", exact: true }).click();
+await pg.getByRole("button", { name: "Use the sample model" }).first().click();
+const checked = await pg.locator(".check-result").first().waitFor({ timeout: 60000 }).then(() => true).catch(() => false);
+ok(checked, `photo check: ${(await pg.locator(".check-result h3").first().textContent().catch(() => ""))}`);
+await pg.locator(".figure-preview img").waitFor({ timeout: 150000 });
+await pg.locator(".figure-preview").getByRole("button", { name: "Use this" }).first().click();
+await pg.waitForTimeout(800);
+await pg.keyboard.press("Escape");
+
+// 4 clothes
+await pg.getByRole("button", { name: "Go to Closet" }).click();
+await pg.waitForTimeout(3500);
+await pg.locator(".card-closet").getByRole("button", { name: "Add clothes" }).click();
+await pg.locator(".add-clothes").waitFor();
+const files = ["jumper-sweater.jpg", "jeff-sheldon-2014-11-18.jpg", "outfit.jpg", "dry-cleaned-clothes.jpg"].map((f) => `test/fixtures/clothes/${f}`);
+const t0 = Date.now();
+await pg.locator(".add-clothes input[type=file][multiple]").setInputFiles(files);
+await pg.locator(".add-clothes .consent").waitFor({ timeout: 8000 });
+await pg.locator(".add-clothes .consent input[type=checkbox]").check();
+await pg.getByRole("button", { name: "Agree and continue" }).click();
+await pg.waitForFunction(() => [...document.querySelectorAll(".jobs .job")].length >= 4 && [...document.querySelectorAll(".jobs .job")].every((j) => /job-(done|error)/.test(j.className)), null, { timeout: 240000 }).catch(() => {});
+const jobs = await pg.locator(".jobs .job").allInnerTexts();
+console.log(`tagging done in ${((Date.now() - t0) / 1000).toFixed(1)} s:`, jobs.map((j) => j.replace(/\s+/g, " ")).join(" | "));
+await shot("1-drafts");
+const save = pg.getByRole("button", { name: /^Save \d+ piece/ });
+const n = Number(((await save.textContent()) ?? "").match(/\d+/)?.[0] ?? 0);
+ok(n >= 4, `${n} pieces found from 4 photos`);
+await save.click();
+await pg.waitForTimeout(2500);
+await pg.keyboard.press("Escape");
+await pg.waitForTimeout(800);
+await pg.locator(".card-closet").getByRole("button", { name: "Open your wardrobe" }).click();
+await pg.waitForTimeout(2500);
+await shot("2-wardrobe");
+ok((await pg.locator(".sheet img").count()) >= 4, "wardrobe shows the pieces");
+await pg.keyboard.press("Escape");
+await pg.waitForTimeout(1200);
+await pg.locator(".card-closet").getByRole("button", { name: "Open your accessories" }).click();
+await pg.waitForTimeout(2500);
+await shot("3-accessories");
+await pg.keyboard.press("Escape");
+await pg.waitForTimeout(1200);
+await pg.locator(".card-closet").getByRole("button", { name: "What to buy next" }).click();
+await pg.waitForTimeout(1500);
+const ideas = await pg.locator(".buy-list li .buy-text").allInnerTexts();
+console.log("what to buy next:", ideas.map((t) => t.replace(/\s+/g, " ")).join(" | "));
+const types = ideas.map((t) => t.split("(")[0].trim().split(" ").at(-1));
+ok(ideas.length > 0 && new Set(types).size === types.length, "ideas are one per type");
+await pg.locator(".buy-list li").first().getByRole("button", { name: "Real products" }).click();
+await pg.waitForFunction(() => !!document.querySelector(".buy-list .shop-card") || [...document.querySelectorAll(".buy-list .buy-products p")].some((p) => !/Looking in the shops/.test(p.textContent ?? "")), null, { timeout: 120000 }).catch(() => {});
+ok((await pg.locator(".buy-list .shop-card").count()) > 0, `real products for the first idea (${await pg.locator(".buy-list .shop-card").count()})`);
+await shot("4-buy");
+await pg.keyboard.press("Escape");
+await pg.waitForTimeout(1000);
+
+// try-on without the code, then a wrong code
+await pg.getByRole("button", { name: "Go to Atelier" }).click();
+await pg.waitForTimeout(5000);
+if (phone && (await pg.locator(".fold-actions").isVisible().catch(() => false))) await pg.locator(".fold-actions .btn").click();
+await pg.locator(".card-atelier").getByRole("button", { name: /Pick clothes to try on|Change outfit/ }).click();
+await pg.locator(".card-atelier input[type=checkbox]").first().check().catch(async () => await pg.locator(".card-atelier li button, .card-atelier label").first().click());
+await shot("5-picker");
+const notice = await pg.locator(".card-atelier").getByText("Live try-ons need an access code").first().isVisible().catch(() => false);
+ok(notice, 'picker says "Live try-ons need an access code"');
+await pg.locator(".card-atelier").getByRole("button", { name: /^Try on/ }).click();
+await pg.waitForTimeout(2500);
+const note = (await pg.locator(".card-atelier").innerText()).replace(/\s+/g, " ");
+ok(/need an access code/.test(note), "pressing Try on explains the access code");
+ok(tryonCalls.length === 0 || tryonCalls.every((c) => c.startsWith("403")), `no try-on reached the engine (${tryonCalls.join(", ") || "no request made"})`);
+await pg.locator(".card-atelier").getByRole("button", { name: /Pick clothes to try on|Change outfit/ }).click().catch(() => {});
+const code = pg.locator(".card-atelier input[aria-label='Access code']");
+if (!(await code.isVisible().catch(() => false))) await pg.locator(".card-atelier").getByRole("button", { name: /Pick clothes to try on|Change outfit/ }).click().catch(() => {});
+await code.fill("wrong-code-1234");
+await pg.locator(".card-atelier").getByRole("button", { name: "Use code" }).click();
+await pg.waitForTimeout(2500);
+const msg = (await pg.locator(".card-atelier .access-code").innerText().catch(() => "")).replace(/\s+/g, " ");
+ok(/not right/.test(msg), `wrong code refused: "${msg.slice(-60)}"`);
+ok((await pg.evaluate(() => fetch("/api/quota").then((r) => r.json()).then((j) => j.judge))) === false, "still no access after a wrong code");
+await shot("6-wrong-code");
+ok(!errors.length, `no page errors${errors.length ? ": " + errors.join(" | ") : ""}`);
+console.log(consoleErr.length ? `console errors:\n${[...new Set(consoleErr)].join("\n")}` : "no console errors");
+await ctx.close();
+rmSync(dir, { recursive: true, force: true });
+console.log(failed ? `${failed} failed` : "all passed");
+process.exit(failed ? 1 : 0);

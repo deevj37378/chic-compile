@@ -72,7 +72,7 @@ export function BuyPanel({ open, onClose }: { open: boolean; onClose: () => void
                     <div className="buy-products">
                       {found === null ? (
                         <p className="small muted" role="status">
-                          Looking in the shops…
+                          Looking in the shops… The first search can take up to a minute while the shops’ lists load.
                         </p>
                       ) : found.length ? (
                         <ProductCards products={found} confirm={async (q) => window.confirm(q)} onResult={(t) => setNote(t)} />
