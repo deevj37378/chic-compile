@@ -117,8 +117,13 @@ export async function keepProduct(p: Product): Promise<Garment> {
  * path (the server checks the picture and the result). Nothing is spent without a yes.
  */
 export async function seeItOnMe(p: Product, confirm: (q: string) => Promise<boolean>) {
-  const { tryonsLeft, wearOutfit } = await import("../app/outfit");
+  const { tryonsLeft, tryonOffMessage, wearOutfit } = await import("../app/outfit");
   const { localResetTime } = await import("../reset");
+  const off = tryonOffMessage();
+  if (off) {
+    await keepProduct(p);
+    return { ok: false, message: `${off} It is kept under "Not owned: trying" so you can try it later.` };
+  }
   const left = tryonsLeft();
   if (left === 0) {
     const d = new Date();

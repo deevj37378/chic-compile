@@ -101,6 +101,8 @@ export interface Remaining {
   remaining: number;
   limit: number;
   durable: boolean;
+  /** why there are none: switched off for everyone, or only with an access code */
+  off: "site" | "code" | null;
 }
 
 /** How many uses are left today for this visitor (without spending one). */
@@ -110,7 +112,8 @@ export async function remaining(name: LimitName, v: Visitor): Promise<Remaining>
   const [mine, ip, site] = await Promise.all([get(`${name}:v:${v.id}:${d}`), get(`${name}:ip:${v.ip}:${d}`), get(`${name}:site:${d}`)]);
   const limit = v.judge ? p.judge : p.visitor;
   const left = v.judge ? limit - mine : Math.min(limit - mine, p.ip - ip, p.site - site);
-  return { name, remaining: Math.max(0, left), limit, durable: durable() };
+  const off = p.site <= 0 ? "site" : !v.judge && p.visitor <= 0 ? "code" : null;
+  return { name, remaining: off ? 0 : Math.max(0, left), limit, durable: durable() , off };
 }
 
 /**
@@ -127,6 +130,8 @@ export async function spend(name: LimitName, v: Visitor, by = 1) {
     const m = await incr(`${name}:m:${v.id}:${Math.floor(Date.now() / 60000)}`, 120, by);
     if (m > p.minute) throw new HttpError(429, `Too many ${what} in a minute. Wait a moment and try again.`, "RATE_LIMITED", { limit: name });
   }
+  // a visitor limit of 0: only people with the access code may use it (nothing is counted)
+  if (!v.judge && p.visitor <= 0) throw new HttpError(403, `Live ${what} need an access code.`, "NEEDS_CODE", { limit: name });
   const mine = await incr(`${name}:v:${v.id}:${d}`, DAY, by);
   if (v.judge) {
     if (mine > p.judge) throw new HttpError(429, `Today's ${what} for this access code are used up. They reset at {reset}.`, "DAILY_LIMIT", { limit: name, resetAt: nextUtcMidnight() });

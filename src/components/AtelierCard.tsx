@@ -10,6 +10,7 @@ import { cancelOutfit, clearOutfit, decideBadLayer, markWorn, saveLook, wearOutf
 import { askStylist } from "./ui/events";
 import { onTurnStatus, startTurnaround, turnStatus, TURN_ANGLES } from "@/lib/figure/turnaround";
 import { useBlobUrl } from "./ui/useBlobUrl";
+import { AccessCode } from "./ui/AccessCode";
 
 const sec = (ms?: number) => (ms === undefined ? "–" : `${(ms / 1000).toFixed(1)} s`);
 
@@ -224,15 +225,21 @@ export function AtelierCard() {
                 <button
                   className="btn btn-primary btn-small"
                   disabled={!sel.length}
-                  onClick={() => {
+                  onClick={async () => {
                     setPicking(false);
-                    wearOutfit(sel, { confirmLast: async (n) => window.confirm(`This uses your last ${n === 1 ? "try-on" : `${n} try-ons`} for today. Go ahead?`) });
+                    const r = await wearOutfit(sel, { confirmLast: async (n) => window.confirm(`This uses your last ${n === 1 ? "try-on" : `${n} try-ons`} for today. Go ahead?`) });
+                    if (!r.ok && r.message) setNote(r.message);
                   }}
                 >
                   Try on {sel.length ? `${sel.length} ${sel.length === 1 ? "piece" : "pieces"}` : ""}
                 </button>
-                {left !== undefined && <span className="muted small">{left} try-on{left === 1 ? "" : "s"} left today · layers made before are free</span>}
+                {quota?.tryonOff ? (
+                  <span className="muted small">{quota.tryonOff === "code" ? "Live try-ons need an access code · layers made before still show" : "Live try-ons are switched off on this site · layers made before still show"}</span>
+                ) : (
+                  left !== undefined && <span className="muted small">{left} try-on{left === 1 ? "" : "s"} left today · layers made before are free</span>
+                )}
               </div>
+              {quota?.tryonOff === "code" && <AccessCode />}
             </>
           )}
         </div>

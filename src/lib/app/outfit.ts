@@ -37,6 +37,14 @@ export interface WearResult {
 /** Remaining try-ons this visitor may spend; null when unknown. */
 export const tryonsLeft = () => getApp().quota?.remaining.tryon ?? null;
 
+/** Why new try-ons can't start here at all (not a daily limit), in plain words; null when they can. */
+export function tryonOffMessage(): string | null {
+  const off = getApp().quota?.tryonOff;
+  if (off === "site") return "Live try-ons are switched off on this site right now. Layers made before still show, and your closet, saved looks, outfit ideas and the stylist all work.";
+  if (off === "code") return "Live try-ons need an access code. Enter it in the Atelier panel or under Settings. Layers made before still show, and outfit ideas and the stylist work without one.";
+  return null;
+}
+
 /**
  * Put these garments on the current person. Resolves when the look is finished and checked.
  * `confirmLast` is asked before spending the visitor's last try-on.
@@ -66,7 +74,9 @@ export async function wearOutfit(
   // how many new try-ons this will spend (cached layers are free)
   const left = tryonsLeft();
   const engine = opts.engine ?? "clothsy";
-  if (engine === "clothsy" && left !== null) {
+  const offMsg = tryonOffMessage();
+  if (engine === "clothsy" && offMsg && (await newStepsNeeded(person, wear, engine)) > 0) return { ok: false, message: offMsg };
+  if (engine === "clothsy" && left !== null && !offMsg) {
     const need = await newStepsNeeded(person, wear, engine);
     if (need > 0 && left < need) {
       // never start half an outfit: offer the most important piece, or waiting

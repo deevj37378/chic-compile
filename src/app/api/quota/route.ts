@@ -20,6 +20,7 @@ export async function GET(request: Request) {
         hf: { configured: !!process.env.HF_TOKEN },
         // shown only when it can really run: not switched off, and GPU time left today
         backup: { available: fashn.configured() && gpu.remaining > 0 },
+        tryonOff: tryon.off,
         remaining: {
           tryon: creditsCache.value === null ? tryon.remaining : Math.min(tryon.remaining, Math.max(0, creditsCache.value - (v.judge ? 0 : 5))),
           tryonLimit: tryon.limit,

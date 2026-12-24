@@ -9,6 +9,7 @@ import { download } from "@/lib/looks";
 import { findPlace } from "@/lib/weather";
 import { refreshQuota, setApp, useApp } from "@/lib/app/state";
 import { CloseButton, Sheet } from "./ui/Sheet";
+import { AccessCode } from "./ui/AccessCode";
 
 export function DataPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [mem, setMem] = useState<Memory[]>([]);
@@ -127,24 +128,7 @@ export function DataPanel({ open, onClose }: { open: boolean; onClose: () => voi
         ) : (
           <p className="muted">Could not load the numbers.</p>
         )}
-        {!quota?.judge && (
-          <form
-            className="row"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              const r = await fetch("/api/access", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) });
-              const j = await r.json().catch(() => ({}));
-              setMsg(r.ok ? "Access code accepted." : (j.error ?? "That code did not work."));
-              setCode("");
-              refreshQuota();
-            }}
-          >
-            <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Judges’ access code" aria-label="Access code" autoComplete="off" />
-            <button className="btn btn-small" type="submit" disabled={!code.trim()}>
-              Use code
-            </button>
-          </form>
-        )}
+        {!quota?.judge && <AccessCode />}
       </section>
 
       <section>

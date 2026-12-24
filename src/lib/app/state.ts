@@ -74,6 +74,8 @@ export interface Quota {
   /** the free backup try-on is set up, switched on and has GPU time left */
   backup?: { available: boolean };
   remaining: { tryon: number; tryonLimit: number; model: number; live: number; gpu: number };
+  /** try-ons off for everyone on this site, or only for visitors without the access code */
+  tryonOff?: "site" | "code" | null;
 }
 
 export const emptyOutfit = (): OutfitState => ({

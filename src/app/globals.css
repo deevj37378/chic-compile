@@ -4,6 +4,8 @@
   --paper: #ece7df;
   --saffron: #b9561a;
   --glass: rgba(250, 247, 242, 0.62);
+  /* cards and chat carry text: nearly opaque so the scene never shows through the words */
+  --card: rgba(250, 247, 242, 0.95);
   --glass-line: rgba(255, 255, 255, 0.7);
   --shadow: 0 18px 50px -20px rgba(40, 28, 16, 0.45);
   --gutter: clamp(16px, 3.2vw, 40px);
@@ -176,7 +178,7 @@ html::-webkit-scrollbar {
   width: min(360px, calc(100vw - 2 * var(--gutter)));
   padding: 20px 22px 20px;
   border-radius: 18px;
-  background: var(--glass);
+  background: var(--card);
   border: 1px solid var(--glass-line);
   box-shadow: var(--shadow);
   backdrop-filter: blur(18px) saturate(1.3);
@@ -416,7 +418,7 @@ html.modal-open {
   height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
-  background: rgba(251, 248, 243, 0.985);
+  background: rgb(251, 248, 243);
   backdrop-filter: blur(24px) saturate(1.2);
   -webkit-backdrop-filter: blur(24px) saturate(1.2);
   border-left: 1px solid var(--glass-line);
@@ -1264,7 +1266,7 @@ input[type="color"]::-webkit-color-swatch {
   display: flex;
   flex-direction: column;
   border-radius: 18px;
-  background: rgba(250, 247, 242, 0.92);
+  background: rgba(250, 247, 242, 0.98);
   border: 1px solid var(--glass-line);
   box-shadow: var(--shadow);
   backdrop-filter: blur(18px);
@@ -2401,7 +2403,7 @@ details.more > * + * {
   gap: 10px;
   padding: 6px 6px 6px 14px;
   border-radius: 999px;
-  background: rgba(251, 248, 243, 0.92);
+  background: rgba(251, 248, 243, 0.98);
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
   box-shadow: 0 4px 18px -8px rgba(30, 22, 14, 0.4);
@@ -2629,4 +2631,38 @@ details.more > * + * {
   display: block;
   width: 100%;
   margin-top: 4px;
+}
+.pill-btn {
+  cursor: pointer;
+  font: inherit;
+}
+.pill-short {
+  display: none;
+}
+@media (max-width: 640px) {
+  .pill-long {
+    display: none;
+  }
+  .pill-short {
+    display: inline;
+  }
+}
+.access-code {
+  margin-top: 8px;
+}
+.access-code input {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+/* phones: the chat covers the room card, so hide the card (and wardrobe captions) while it is open */
+@media (max-width: 720px) {
+  body:has(.stylist.is-open) .card,
+  body:has(.stylist.is-open) .scene-captions,
+  body:has(.stylist.is-open) .first-steps {
+    display: none;
+  }
+}
+.fold-actions {
+  margin-top: 6px;
 }

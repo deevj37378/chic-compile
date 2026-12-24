@@ -241,10 +241,22 @@ export default function Experience() {
           Chic Compile
         </span>
         <nav className="top-actions" aria-label="You and your data">
-          {quota && personId && (
-            <span className="pill" title="Try-ons you can still make today. Layers made before are free.">
-              {quota.remaining.tryon} try-on{quota.remaining.tryon === 1 ? "" : "s"} left
+          {quota && personId && quota.tryonOff === "code" ? (
+            <button className="pill pill-btn" onClick={() => setApp({ panel: "data" })} title="Enter the access code to make live try-ons">
+              <span className="pill-long">Live try-ons need an access code</span>
+              <span className="pill-short">Access code</span>
+            </button>
+          ) : quota && personId && quota.tryonOff === "site" ? (
+            <span className="pill" title="New try-ons are switched off on this site. Layers made before still show.">
+              Try-ons off
             </span>
+          ) : (
+            quota &&
+            personId && (
+              <span className="pill" title="Try-ons you can still make today. Layers made before are free.">
+                {quota.remaining.tryon} try-on{quota.remaining.tryon === 1 ? "" : "s"} left
+              </span>
+            )
           )}
           <button className="you" onClick={() => setApp({ panel: "people" })} aria-label={person ? `Your photo: ${person.label}. Change it` : "Add your photo"}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -293,8 +305,8 @@ export default function Experience() {
       </section>
 
       {s.title && (
-        <aside className={`card card-${s.id}${folded && s.id === "atelier" ? " is-folded" : ""}`} key={s.id} aria-live="polite">
-          {s.id === "atelier" && (
+        <aside className={`card card-${s.id}${folded && s.id === "atelier" && personId ? " is-folded" : ""}`} key={s.id} aria-live="polite">
+          {s.id === "atelier" && personId && (
             <button className="icon-btn fold" aria-expanded={!folded} aria-label={folded ? "Show the Atelier panel" : "Fold the panel to see the figure"} onClick={() => setFolded((f) => !f)}>
               <span aria-hidden="true">{folded ? "▴" : "▾"}</span>
             </button>
@@ -327,6 +339,14 @@ export default function Experience() {
             </div>
           )}
           {s.id === "atelier" && <AtelierCard />}
+          {s.id === "atelier" && folded && personId && (
+            // folded on a phone: the figure shows, and the main actions stay one tap away
+            <div className="card-actions fold-actions">
+              <button className="btn btn-primary btn-small" onClick={() => setFolded(false)}>
+                Change outfit
+              </button>
+            </div>
+          )}
           {s.id === "lookbook" && (
             <div className="card-actions">
               {looks ? (

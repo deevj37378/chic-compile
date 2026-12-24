@@ -195,15 +195,17 @@ export function Figure({ position }: { position: THREE.Vector3; facing?: number 
     t.colorSpace = THREE.NoColorSpace;
     return new THREE.MeshBasicMaterial({ map: t, color: 0x1c1a18, transparent: true, opacity: 0.62, depthWrite: false, toneMapped: false });
   }, [front]);
-  // a soft cast shadow fixed in the room, falling away from the lights in front of the plinth
+  // a soft cast shadow that starts at the soles and fades away behind them (lights are in front)
   const cast = useMemo(() => {
     const c = document.createElement("canvas");
     c.width = 128;
     c.height = 128;
     const g = c.getContext("2d")!;
-    const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-    r.addColorStop(0, "rgba(0,0,0,0.55)");
-    r.addColorStop(0.5, "rgba(0,0,0,0.22)");
+    // darkest at the bottom edge of the texture, which sits under the feet
+    // fades to nothing before every edge of the plane, so no outline can show
+    const r = g.createRadialGradient(64, 118, 0, 64, 118, 60);
+    r.addColorStop(0, "rgba(0,0,0,0.5)");
+    r.addColorStop(0.5, "rgba(0,0,0,0.18)");
     r.addColorStop(1, "rgba(0,0,0,0)");
     g.fillStyle = r;
     g.fillRect(0, 0, 128, 128);
@@ -309,14 +311,15 @@ export function Figure({ position }: { position: THREE.Vector3; facing?: number 
     <group position={position}>
       {front && (
         // under and behind the feet only: the room's lights are in front of the plinth
-        <mesh rotation={[-Math.PI / 2, 0, -FIGURE_FACING]} position={[Math.sin(FIGURE_FACING) * -0.28, 0.003, Math.cos(FIGURE_FACING) * -0.28]} material={cast} renderOrder={2}>
-          <planeGeometry args={[size.w * 1.3, 0.9]} />
+        <mesh rotation={[-Math.PI / 2, 0, FIGURE_FACING]} position={[Math.sin(FIGURE_FACING) * -0.2, 0.003, Math.cos(FIGURE_FACING) * -0.2]} material={cast} renderOrder={2}>
+          <planeGeometry args={[size.w * 1.1, 0.44]} />
         </mesh>
       )}
       <group ref={group}>
         {front && (
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0.02]} material={shadow} renderOrder={2}>
-            <planeGeometry args={[size.w * 2, size.w * 0.75]} />
+          // contact shadow tight under the soles, a touch behind them so none shows in front of the shoes
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, -0.04]} material={shadow} renderOrder={2}>
+            <planeGeometry args={[size.w * 1.6, size.w * 0.3]} />
           </mesh>
         )}
         {front && (
