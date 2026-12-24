@@ -1,5 +1,6 @@
 "use client";
 
+import { RichText } from "./ui/RichText";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listGarments } from "@/lib/closet/db";
 import { StylistConversation, type AgentEvent } from "@/lib/agent/run";
@@ -164,7 +165,7 @@ export function Stylist() {
     <>
       {caption && (
         <p className={`caption caption-${caption.who}`} aria-live="polite">
-          <span>{caption.who === "you" ? "You" : "Stylist"}</span> {caption.text}
+          <span>{caption.who === "you" ? "You" : "Stylist"}</span> <RichText text={caption.text} />
         </p>
       )}
       <aside className={`stylist ${open ? "is-open" : ""}`} aria-label="Stylist">
@@ -202,7 +203,10 @@ export function Stylist() {
               )}
               {msgs.map((m) =>
                 m.products ? (
-                  <ProductCards key={m.id} products={m.products} confirm={confirm} onResult={(text, error) => push({ who: "system", text, error })} />
+                  <div key={m.id}>
+                    {m.text && <p className="msg msg-system">{m.text}</p>}
+                    <ProductCards products={m.products} confirm={confirm} onResult={(text, error) => push({ who: "system", text, error })} />
+                  </div>
                 ) : m.cards ? (
                   <div key={m.id} className="option-cards">
                     {m.cards.map((c, i) => (
@@ -228,7 +232,7 @@ export function Stylist() {
                   </div>
                 ) : (
                   <p key={m.id} className={`msg msg-${m.who} ${m.error ? "is-error" : ""}`}>
-                    {m.text}
+                    <RichText text={m.text} />
                   </p>
                 ),
               )}

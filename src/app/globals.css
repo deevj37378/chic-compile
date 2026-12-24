@@ -2592,3 +2592,9 @@ details.more > * + * {
   font-size: 0.78rem;
   color: var(--accent, #9a4a1c);
 }
+.shop-card .row .btn {
+  white-space: nowrap;
+}
+.shop-card .row {
+  flex-wrap: wrap;
+}

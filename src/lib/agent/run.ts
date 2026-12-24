@@ -110,6 +110,7 @@ export class StylistConversation {
       signal,
     };
     try {
+      let nudged = false;
       for (let turn = 0; turn < 10; turn++) {
         emit({ type: "progress", text: turn === 0 ? "Thinking" : "Thinking it over" });
         const r = await fetch("/api/agent", {
@@ -129,7 +130,15 @@ export class StylistConversation {
         const said = parts.filter((p) => p.text && !p.thought).map((p) => p.text).join("").trim();
         if (said) emit({ type: "say", text: said });
         const calls = parts.filter((p) => p.functionCall);
-        if (!calls.length) return;
+        if (!calls.length) {
+          // it promised a search or a look but called nothing: hold it to that once, in this reply
+          if (!nudged && promisesAction(said)) {
+            nudged = true;
+            this.contents.push({ role: "user", parts: [{ text: "(App note, not from the visitor: you said you would do something but called no tool. Do it now with sensible defaults, then ask any question alongside the result.)" }] });
+            continue;
+          }
+          return;
+        }
         const responses: Part[] = [];
         for (const p of calls) {
           const { name, args = {}, id } = p.functionCall!;
@@ -173,4 +182,9 @@ export class StylistConversation {
       this.contents.splice(0, i);
     }
   }
+}
+
+/** "I'll search for some sharp options", "let me find…": a promise of an action not yet taken. */
+export function promisesAction(text: string) {
+  return /\b(i['’]ll|i will|let me|i['’]m going to|i am going to|i can now|give me a (moment|second|sec))\b[^.?!]{0,40}\b(search|look|find|check|pull|show|browse|hunt|get|put together|try)/i.test(text);
 }

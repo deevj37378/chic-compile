@@ -211,6 +211,8 @@ export function searchProducts(all: Product[], q: ShopQuery): Product[] {
   if (named) all = all.filter((p) => named.title.test(p.title) && (!SET_WORD.test(named.word) || isSet(p, q)));
   const want = q.type ? typeOf(q.type, q.type) : q.q ? typeOf("", q.q) : null;
   const colour = (q.colour ?? COLOURS.find((c) => q.q?.toLowerCase().includes(c)) ?? "").toLowerCase();
+  // a named garment in a named colour ("black suit"): other colours are not an answer
+  if (named && colour) all = all.filter((p) => p.title.toLowerCase().includes(colour) || p.colours.some((c) => c.toLowerCase().includes(colour)));
   const qw = words(q.q ?? "").filter((w) => !["a", "an", "the", "for", "me", "on", "in", "with", "and", "how", "would", "look", "show", "find", "buy"].includes(w));
   const formality = q.formality ?? (/\b(tux|tuxedo|suit|formal|office|interview)\b/i.test(q.q ?? "") ? "formal" : /\b(wedding|festive|sangeet|diwali)\b/i.test(q.q ?? "") ? "festive" : undefined);
   const scored = all
