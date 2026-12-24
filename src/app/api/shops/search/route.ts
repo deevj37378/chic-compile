@@ -6,7 +6,7 @@ import { shopProducts } from "@/lib/server/shops/feeds";
 import type { ShopQuery } from "@/lib/shops/types";
 import { checkText } from "@/lib/safety/text";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 export async function POST(request: Request) {
   try {
