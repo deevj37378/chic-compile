@@ -261,6 +261,7 @@ export function AtelierCard() {
               </button>
             ))}
           </div>
+          {(turnMax > 0 || quota?.hf.enabled !== false) && (
           <div className="turn-control">
             <label htmlFor="turn">Turn</label>
             {turnMax > 0 ? (
@@ -280,6 +281,7 @@ export function AtelierCard() {
               <span className="muted small">Turning is not available right now.</span>
             )}
           </div>
+          )}
           <div className="row">
             <input className="look-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name this look" maxLength={60} aria-label="Look name" />
           </div>

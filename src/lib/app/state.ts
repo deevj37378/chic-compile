@@ -70,7 +70,8 @@ export interface Quota {
   durable: boolean;
   clothsy: { configured: boolean; credits: number | null };
   gemini: { configured: boolean };
-  hf: { configured: boolean };
+  /** enabled: false when Hugging Face is switched off on this server (turning is hidden) */
+  hf: { configured: boolean; enabled?: boolean };
   /** the free backup try-on is set up, switched on and has GPU time left */
   backup?: { available: boolean };
   remaining: { tryon: number; tryonLimit: number; model: number; live: number; gpu: number };

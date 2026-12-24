@@ -186,6 +186,7 @@ export async function runTool(name: string, args: Json, ctx: ToolContext): Promi
     case "turn_figure": {
       const want = Math.max(-180, Math.min(180, Number(a.degrees) || 0));
       const max = getApp().turnMax;
+      if (max === 0 && getApp().quota?.hf.enabled === false) return { ok: false, error: "Turning is switched off on this site right now; only the front view is available. Say so plainly." };
       const got = Math.max(-max, Math.min(max, want));
       if (getApp().stop !== 3) window.dispatchEvent(new CustomEvent("app:goto", { detail: 3 }));
       setApp({ turn: got });

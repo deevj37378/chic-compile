@@ -17,7 +17,7 @@ export async function GET(request: Request) {
         durable: durable(),
         clothsy: { configured: !!process.env.CLOTHSY_API_KEY, credits: creditsCache.value },
         gemini: { configured: !!process.env.GEMINI_API_KEY },
-        hf: { configured: !!process.env.HF_TOKEN },
+        hf: { configured: !!process.env.HF_TOKEN, enabled: process.env.DISABLE_HF !== "1" },
         // shown only when it can really run: not switched off, and GPU time left today
         backup: { available: fashn.configured() && gpu.remaining > 0 },
         tryonOff: tryon.off,
