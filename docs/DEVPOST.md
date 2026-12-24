@@ -2,6 +2,8 @@
 
 **Track:** Styling & Wardrobe
 
+**Try it:** https://chic-compile.vercel.app · **Code:** https://github.com/deevj37378/chic-compile
+
 ## Tagline
 Your own clothes, styled by an AI team and shown on you, in a 3D home you can walk through.
 

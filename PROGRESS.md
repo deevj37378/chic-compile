@@ -226,13 +226,42 @@ Zero Clothsy credits and zero Hugging Face runs: the test server runs with `LIMI
 
 **Dress test in the app (23 Dec)**: first image 25.2 s, match 100/100; turning works with both sides (checked at full size).
 
+## Launch (24 Dec): LAUNCH_PROMPT.md
+
+**Live:** https://chic-compile.vercel.app (Vercel Hobby, functions in Mumbai `bom1`), code at https://github.com/deevj37378/chic-compile (public). Zero Clothsy credits spent (5 left) and no Hugging Face calls.
+
+**Part 1, the 12 bugs (each fixed, tested in Chrome at desktop and phone size, committed):**
+1. Camera: one `getUserMedia` camera for clothes, replacement photos and your photo (rear on phones, webcam on computers) with preview, retake, "Use photo" and several pieces in a row. Blocked, missing and busy cameras say so and offer "Choose photos"; the picker never opens by itself; the camera stops when the panel closes. `scripts/test-camera.mjs`: 28 checks pass, locally and live.
+2. Suits: a request for a suit or tuxedo with none for sale shows a blazer and matching trousers from one shop, labelled "Blazer and trousers, not a set". T-shirts, tuxedo shirts, blazer dresses, jumpsuits and (for menswear) unstitched sets no longer count. Rare Rabbit's blazer, suit and formal-trouser collections are read. Mochi removed (its feed marks every product unavailable); empty feeds are never cached. When the budget is the reason, it says so and shows the nearest above it. "A black suit for a wedding, menswear, budget ₹10,000" now returns three pairs from ₹6,057.
+3. The stylist searches in the same reply; a promised action with no tool call is held to once.
+4. "Add clothes" on an empty closet opens adding directly.
+5. Making the figure: real stages and download sizes, models preloaded after consent, cut-out started while the photo is checked, retry after 90 s. Clean browser 28 s locally, 34–37 s live (was 56 s), about 3 s afterwards.
+6. `**bold**` shown as bold; other Markdown markers removed.
+7. What to buy next: one idea per garment type, covering bottoms, shoes, a layer and something formal when they help.
+8. Open wardrobe: oak back panels, soft interior light, natural oak; Closet and Lookbook given a neutral grade; the window sky is a soft daytime sky (no orange, not blown out).
+9. Shadow attached to the soles (no separate patch, no hard edge).
+10. Cards and chat nearly opaque; the room card is hidden while the phone chat is open.
+11. Folded phone Atelier card keeps "Change outfit"; without a figure "Add your photo" always shows.
+12. When try-ons are off: "Live try-ons are switched off on this site" or "Live try-ons need an access code", never "out of try-ons for today".
+
+**Part 2:** unused files deleted (point cloud, both free-3d-test pictures, an unused LHM++ example picture; unhashed room files moved out of `public/` to `rooms/`). Title, description and social preview (the empty Atelier render). Security headers with CSP and `Permissions-Policy: camera=(self), microphone=(self), geolocation=(self)`; cut-outs and voice tested with them on, no violations. MediaPipe's usage report to Google is answered locally. `SESSION_SECRET` and `LIVE_ACCESS_CODE` generated into `.env.local`. 60 unit tests pass, `tsc` clean, `npm audit --omit=dev` 0 vulnerabilities, axe 0 problems in every room and panel, and a clean clone installs, fetches MediaPipe and builds.
+
+**Part 3:** prompt files ignored. History checked: no key values or key-like strings in any of 662 blobs, nothing from `private/`. Backup bundle at `~/chic-compile-backup-2026-12-24.bundle`; author and committer email changed to the GitHub noreply address on all 40 commits (and in this repository's settings); the current files are identical (same tree hash). The unused example pictures were also dropped from old commits. Pushed to a public repository; GitHub shows no key, `private/` or prompt files.
+
+**Part 4:** Vercel project `chic-compile` on the Hobby team, connected to GitHub (pushes to `main` deploy). Production-only sensitive variables: `GEMINI_API_KEY`, `CLOTHSY_API_KEY`, `HF_TOKEN`, `SESSION_SECRET`, `LIVE_ACCESS_CODE`; previews have none. `LIMIT_TRYON_VISITOR=0`, `LIMIT_TRYON_JUDGE=3`, `DISABLE_HF=1` (turning hidden). Without the code, the server refuses a try-on and the photo upload before any check (403, nothing counted, nothing sent to Clothsy); proved with a fake Clothsy (`test/unit/access-code.test.ts`). Fixed on the way: a refused try-on used to be "refunded", which would have raised the count. All route time limits are within Hobby's 300 s.
+
+**Part 5, tested on the public URL, signed out, desktop and phone:** opens with no login; every room; sample model, photo check ("Looks good") and figure; 4 clothes photos tagged and saved (32–39 s), wardrobe and accessories; camera with a fake device plus blocked, missing and busy; stylist chat; the black suit search (all 13 shops answer from Vercel's servers, none removed; 42 s cold, then cached); What to buy next with real products; a voice session connects in 2.6 s and answers; without the code a try-on is refused with the access-code message and nothing reaches the engine; a wrong code is refused. No page errors; the only console line is the 403 for the deliberately wrong code. Vercel logs: three Gemini timeout warnings (the app falls back to another model), no errors. No key or the access code in any of the 20 files the site serves.
+
+**Not tested live:** a real try-on (needs a credit and the code), turning and the free backup (Hugging Face off), a real microphone (voice tested with Chrome's fake microphone and typed text), offline.
+
 ## Log
 - 2026-12-23 evening: CC0 room materials and models, full bake, mirrors, phone fold, docs, failure tests, limits tests. Final screenshots in private/shots/final-*.
 - 2026-12-23: read code and prompt; installed `clothsy-ai@0.1.1`.
 - 2026-12-23: realism tests 1 and 3; Sangeet Hall removed; Lookbook room; full app (photo, closet, try-on, checks, stylist, live voice, looks, planner, data); live voice token + WebSocket + tool call verified (setup 2.1 s, first audio 2.6 s); real journey run in Chrome; turning views made through the app.
 
 ## Blocked / needs the user
-- Hugging Face free GPU allowance used up today (resets daily): FASHN backup and turning through the Space untested live; turning tested with the same model locally.
+- Hugging Face: no runs allowed since 24 Dec, so turning and the FASHN backup are switched off online (`DISABLE_HF=1`).
 - Durable limits need a free Upstash Redis database (a storage account: ask first). Until then limits are in memory, per server instance.
 - Sign in with Hugging Face needs an OAuth app registration (ask first).
-- Clothsy credits: 9 left (spent 11 in testing). Keep ≥5 for the final check, so about 4 more for testing. Hackathon's extra 100 credits not yet arrived. Keep ≥5 for the final check.
+- Clothsy credits: 5 left, kept for the user and judges (live try-ons need the access code; 3 per code holder per day). Hackathon's extra 100 credits not yet arrived.
+- One real try-on on the live site needs the user's permission to spend 1 credit.
