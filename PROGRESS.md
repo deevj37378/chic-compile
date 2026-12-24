@@ -27,12 +27,12 @@ Deadline 1 Jan 2027 03:30 IST. Dev server port **3200** (never 3000).
 ## 3. Try-on (section 6)
 - [x] One server interface for engines
 - [x] Clothsy engine (SDK, upload in advance, resize, poll 2 s, idempotency, all error codes)
-- [~] FASHN VTON 1.5 backup via HF Space: code done; not tested because the free ZeroGPU allowance is used up today
+- [~] FASHN VTON 1.5 backup via HF Space: code done; not tested (no Hugging Face runs allowed since 24 Dec). Switched off and hidden online (`DISABLE_HF=1`).
 - [x] Result bytes stored as downloaded; separate display copy
 - [x] Outfits layered bottom → top → outer, from original photo; steps cached and reused
-- [ ] Type support matrix tested (shirt, trousers, skirt, dress, jacket, kurta, saree, lehenga)
-- [~] Shoes/bags/jewellery shown beside figure, not pretended worn
-- [x] Automatic check (face, skin, hair, body, garment type/colour/pattern/length/logo, limbs/hands); retry once; tell user
+- [~] Type support matrix: shirt, T-shirt, jeans, trousers and dress tested with real try-ons (6 garments, 4 people); skirt, jacket, kurta, saree and lehenga not tested (no photos, and no credits to spend)
+- [x] Shoes, bags and jewellery stand on a side table beside the figure, never pretended worn
+- [x] Automatic check (face, skin, hair, body, garment type/colour/pattern/length/logo, limbs/hands). A wrong layer stops the build and asks the visitor (try again for 1 try-on, keep it, or stop); nothing is retried automatically
 - [x] Timing + accuracy measured on every try-on and shown
 - [x] Result shown the moment it arrives, marked "checking"
 
@@ -40,7 +40,7 @@ Deadline 1 Jan 2027 03:30 IST. Dev server port **3200** (never 3000).
 - [x] Drag, swipe, arrow keys; stylist tool `turn_figure`
 - [x] Front = full-quality try-on photo
 - [x] Honest angle limit
-- [~] Figure in room (scale, light, contact shadow done; mirror reflection not yet): scale, light, contact shadow touching both shoes, mirror reflection
+- [x] Figure in room: scale, light, contact shadow attached to both soles (fixed 24 Dec), mirrors reflect the room with the figure as a soft silhouette (no back view exists)
 - [x] Cache by hash; only on request or save; real wait shown; jobs survive room change and refresh
 - [B] Sign in with Hugging Face investigated: needs an OAuth app registered on huggingface.co (asks the user first). Route already accepts a signed user token cookie.
 
@@ -48,7 +48,7 @@ Deadline 1 Jan 2027 03:30 IST. Dev server port **3200** (never 3000).
 - [x] Agent loop: understand → tools → code combos → model ranks → validate → ≤3 outfits → try on best → judge → learn (tested with ten real requests, 23 Dec)
 - [x] Progress in plain words, cancel
 - [x] Week plan and trip packing without unwanted repeats (unit tested; trip packing still ignores heat for jackets)
-- [~] Designer: safe / elevated / bold versions with explanations (gave only two versions in one test: see FINAL_FIX §9.3)
+- [x] Designer: always safe, elevated and bold versions with explanations (an accessory, a layer or a shop idea fills in when the closet is short)
 
 ## 6. Live conversation
 - [x] Gemini Live over WebSocket with ephemeral token from server
@@ -64,12 +64,12 @@ Deadline 1 Jan 2027 03:30 IST. Dev server port **3200** (never 3000).
 - [x] Crop quality score; bad crops unticked by default with "take a separate photo"
 - [x] Parallel tagging and cut-outs, streamed, measured
 - [x] Full attributes editable (fabric, warmth, brand, price, purchase date)
-- [~] Duplicate detection (similar pieces flagged; no "is this the same one?" merge yet: FINAL_FIX §5)
+- [x] Duplicate detection: similar pieces flagged, "Is this the same one?" asked before saving
 - [x] Search, filter, availability (laundry, repair, unavailable)
 - [x] I wore this; cost per wear; not worn for 90 days (from records only)
 - [x] Rescue: three outfits around a neglected garment
 - [x] Try before you buy (product photo / screenshot), similar-owned warning
-- [~] What to buy next: computed outfit count, shopping search link, no invented products (repeats one item in several formalities: FINAL_FIX §9.2)
+- [x] What to buy next: one idea per garment type (bottoms, shoes, a layer and something formal when they help), counted in new outfits, each with real in-stock products from the listed shops
 
 ## 8. Looks, planning, memory (section 9)
 - [x] Save, name, compare (≤3), favourite, delete looks
@@ -79,32 +79,32 @@ Deadline 1 Jan 2027 03:30 IST. Dev server port **3200** (never 3000).
 - [x] Export, import, delete everything
 
 ## 9. Rooms (section 4)
-- [~] Closet: rails grouped by type, dim corner for unworn, click → details + Style this
-- [~] Atelier: life-size user, styling, turning, comparing
+- [x] Closet: closed oak wardrobe and accessories cupboard; opening one swings the doors, lights the oak interior and shows the clothes as a grid grouped by type, with details and "Style this"
+- [~] Atelier: life-size figure, styling, before/after, comparing; turning built but switched off online (no Hugging Face runs)
 - [x] Lookbook: framed looks, week planner wall, click → back on figure
 - [x] Realism pass: Poly Haven CC0 plaster, oak, parquet, linen, armchair, plants; full bake (768 samples, 2048 px). No HDRI (windows are lit by the baked sun and sky). Honest verdict: a well-lit 3D render, not photographic; walls and ceilings still slightly mottled.
 - [x] Mirrors reflect the room; the figure shows as a soft silhouette (no back view exists, so it is not faked)
-- [~] Lighting modes: daylight, warm evening, office
+- [~] Lighting modes: daylight, warm evening and office, each with its own Cycles still; warm evening is only slightly warmer than daylight
 
 ## 10. Production
-- [~] Durable per-visitor and daily limits (needs storage account: ask first)
-- [ ] LIVE_ACCESS_CODE reserve for judges; honest remaining count
-- [ ] Server validation: types, sizes, unsafe URLs, prompt injection in photos
-- [ ] No user photos kept or logged on server
+- [B] Durable per-visitor and daily limits: need a free Upstash Redis store (asked, not approved). Online, try-ons are therefore limited to people with the access code.
+- [x] LIVE_ACCESS_CODE for judges (set 24 Dec, saved in `.env.local`); visitors without it see "Live try-ons need an access code"
+- [x] Server validation: types, sizes, unsafe URLs, same-site requests, consent, prompt injection in photos and names treated as data (see failure tests below)
+- [x] No user photos kept or logged on the server (logs hold only status codes and error names)
 - [x] Phone UX; 60 fps on M5 in the Atelier (desktop and phone viewport, headless Chrome with Metal); canvas on screen in 0.17–0.5 s from load
-- [ ] Accessibility: keyboard, labels, contrast, reduced motion
-- [ ] Empty / loading / error / offline / out-of-quota states
-- [~] Onboarding to first outfit
-- [~] Privacy page
-- [ ] Vercel Hobby ready (no deploy without asking)
+- [x] Accessibility: axe-core scan finds 0 problems in every room and panel; keyboard, labels, reduced motion
+- [~] Empty, loading, error and out-of-quota states done; offline not tested with the network cut
+- [x] Onboarding: three first steps with progress, each one tap away
+- [x] Privacy and data panel
+- [x] Vercel Hobby: deployed 24 Dec with the user's approval (see Launch below)
 
 ## 11. Testing and docs
 - [~] Full journey in real browser, desktop + phone (photo, closet, try-on, turning, stylist, lookbook on desktop; photo, closet and rooms on phone; voice tested at the protocol level, not with a microphone)
-- [~] Three different people (done: sample woman, man 40s, woman 50s), ≥12 garments (6 so far)
+- [~] Four people tested with real try-ons (the AI sample woman and three others), 6 garments of the 12 asked for
 - [x] Ten agent requests (less formal, wedding, unknown city, laundry, week plan, Hinglish, "make me look thinner", trip, turn + light, what to buy). Fixed: no tool for laundry, so it promised without acting; added set_availability.
 - [ ] Voice tests (recorded audio, interruption, refused mic, dropped connection)
 - [~] Failure tests: text file as photo (415), 6 MB body (413), cross-site request (403), no consent (403), bad job id (400), expired Clothsy ids (410, re-upload), URL instead of image (415), 40 px image (422), bad angle (400), GPU quota (429 with plain message), refresh mid-turn-job (resumes). No credits spent. Offline banner exists; not yet tested with the network cut.
-- [~] Automated tests: outfit rules, purchase counts, wear stats, planning, limits (16 passing). Caching and agent tools are covered by the browser journey, not unit tests.
+- [x] Automated tests: 56 unit tests (outfit rules, purchases, shops and suits, limits, safety, paid try-on path with a fake network, text rendering), plus browser scripts for the camera, the stylist's shop search, the figure timing and readability
 - [x] Leftover search: sangeet, mock, demo, placeholder, TODO, coming soon (clean)
 - [x] README, CREDITS.md, .env.example, Devpost description (docs/DEVPOST.md), video script (docs/VIDEO_SCRIPT.md)
 
