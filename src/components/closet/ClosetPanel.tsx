@@ -10,6 +10,7 @@ import { setApp } from "@/lib/app/state";
 import { AddClothes } from "./AddClothes";
 import { Sheet } from "../ui/Sheet";
 import { askStylist } from "../ui/events";
+import { Camera } from "../ui/Camera";
 
 type View = { kind: "list" } | { kind: "add"; files?: File[] | null } | { kind: "detail"; id: string };
 /** A garment photo shown like a product shot: the cut-out on a soft studio background. */
@@ -50,7 +51,7 @@ function useThumbs(items: Garment[]) {
   return thumbs;
 }
 
-export function ClosetPanel({ open, onClose, focusId, files, wishlist, accessories }: { open: boolean; onClose: () => void; focusId?: string | null; files?: File[] | null; wishlist?: boolean; accessories?: boolean }) {
+export function ClosetPanel({ open, onClose, focusId, files, wishlist, accessories, add }: { open: boolean; onClose: () => void; focusId?: string | null; files?: File[] | null; wishlist?: boolean; accessories?: boolean; add?: boolean }) {
   const [items, setItems] = useState<Garment[]>([]);
   const [view, setView] = useState<View>({ kind: "list" });
   const [q, setQ] = useState("");
@@ -68,9 +69,9 @@ export function ClosetPanel({ open, onClose, focusId, files, wishlist, accessori
     if (!open) return;
     if (files?.length) setView({ kind: "add", files });
     else if (focusId) setView({ kind: "detail", id: focusId });
-    else if (wishlist) setView({ kind: "add" });
+    else if (wishlist || add) setView({ kind: "add" });
     else setView({ kind: "list" });
-  }, [open, focusId, files, wishlist]);
+  }, [open, focusId, files, wishlist, add]);
 
   const sections = accessories ? ACCESSORY_SECTIONS : WARDROBE_SECTIONS;
   const owned = items.filter((g) => !!g.wishlist === !!wishlist && (wishlist || isAccessory(g.type) === !!accessories));
@@ -435,7 +436,9 @@ function ReplacePhoto({ g }: { g: Garment }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const [camera, setCamera] = useState(false);
   const replace = async (file: File) => {
+    setCamera(false);
     setBusy(true);
     setMsg("");
     try {
@@ -464,6 +467,14 @@ function ReplacePhoto({ g }: { g: Garment }) {
       <button className="btn btn-small" disabled={busy} onClick={() => input.current?.click()}>
         {busy ? "Working…" : "Replace photo"}
       </button>
+      <button className="btn btn-small" disabled={busy} onClick={() => setCamera(true)}>
+        Take a new photo
+      </button>
+      {camera && (
+        <div className="replace-camera">
+          <Camera purpose="garment" chooseLabel="Choose a photo" onCancel={() => setCamera(false)} onChoose={() => (setCamera(false), input.current?.click())} onPhotos={(f) => f[0] && replace(f[0])} />
+        </div>
+      )}
       <input ref={input} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && replace(e.target.files[0]), (e.target.value = ""))} />
       {msg && (
         <span className="small" role="status">

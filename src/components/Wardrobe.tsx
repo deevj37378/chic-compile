@@ -44,11 +44,12 @@ function oak() {
 }
 
 /** Open a wardrobe: doors, light and camera first, then the grid. */
-export function openWardrobe(which: Which) {
+/** `add` opens the add screen straight away (used when the closet is empty). */
+export function openWardrobe(which: Which, add = false) {
   const reduced = tour.reducedMotion;
   setApp({ wardrobe: which });
   setCamFocus(WARDROBES.find((w) => w.which === which)!.shot);
-  window.setTimeout(() => setApp({ panel: "closet", focusGarment: which === "accessories" ? "__accessories__" : null }), reduced ? 0 : 750);
+  window.setTimeout(() => setApp({ panel: "closet", focusGarment: add ? (which === "accessories" ? "__add_accessories__" : "__add__") : which === "accessories" ? "__accessories__" : null }), reduced ? 0 : 750);
 }
 export function closeWardrobe() {
   if (!getApp().wardrobe) return;

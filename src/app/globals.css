@@ -2540,3 +2540,50 @@ details.more > * + * {
   background: transparent;
   border-color: rgba(255, 255, 255, 0.3);
 }
+.camera-garment .camera-view {
+  aspect-ratio: 4 / 5;
+}
+.camera-shot {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #111;
+}
+.camera-strip {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+}
+.camera-strip li {
+  position: relative;
+  flex: 0 0 auto;
+}
+.camera-strip img {
+  width: 64px;
+  height: 80px;
+  object-fit: cover;
+  border-radius: 8px;
+  display: block;
+}
+.camera-strip .icon-btn {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  line-height: 1;
+}
+.replace-camera {
+  flex-basis: 100%;
+  margin-top: 8px;
+}

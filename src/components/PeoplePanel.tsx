@@ -9,6 +9,7 @@ import { setApp, useApp } from "@/lib/app/state";
 import { clearOutfit } from "@/lib/app/outfit";
 import { CloseButton, Sheet } from "./ui/Sheet";
 import { FigurePreview } from "./FigurePreview";
+import { Camera } from "./ui/Camera";
 
 const PHOTO_CONSENT = 1;
 
@@ -149,13 +150,22 @@ export function PeoplePanel({ open, onClose }: { open: boolean; onClose: () => v
           </div>
         </section>
       ) : camera ? (
-        <CameraCapture
-          onCancel={() => setCamera(false)}
-          onPhoto={(b) => {
-            setCamera(false);
-            add(b, { name: "camera photo" });
-          }}
-        />
+        <>
+          <Camera
+            purpose="person"
+            chooseLabel="Choose a photo"
+            onCancel={() => setCamera(false)}
+            onChoose={() => {
+              setCamera(false);
+              pick.current?.click();
+            }}
+            onPhotos={(f) => {
+              setCamera(false);
+              if (f[0]) add(f[0], { name: "camera photo" });
+            }}
+          />
+          <input ref={pick} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && add(e.target.files[0], { name: e.target.files[0].name }), (e.target.value = ""))} />
+        </>
       ) : (
         <section
           className={`dropzone ${dragging ? "is-over" : ""}`}
@@ -269,108 +279,6 @@ export function PeoplePanel({ open, onClose }: { open: boolean; onClose: () => v
         )}
       </section>
     </Sheet>
-  );
-}
-
-/* --------------------------- camera with a timer --------------------------- */
-
-function CameraCapture({ onPhoto, onCancel }: { onPhoto: (b: Blob) => void; onCancel: () => void }) {
-  const video = useRef<HTMLVideoElement>(null);
-  const [facing, setFacing] = useState<"user" | "environment">("user");
-  const [count, setCount] = useState<number | null>(null);
-  const [delay, setDelay] = useState(5);
-  const [err, setErr] = useState("");
-  const stream = useRef<MediaStream | null>(null);
-
-  useEffect(() => {
-    let live = true;
-    (async () => {
-      try {
-        stream.current?.getTracks().forEach((t) => t.stop());
-        const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1080 }, height: { ideal: 1920 } }, audio: false });
-        if (!live) return s.getTracks().forEach((t) => t.stop());
-        stream.current = s;
-        if (video.current) {
-          video.current.srcObject = s;
-          await video.current.play().catch(() => {});
-        }
-      } catch (e) {
-        setErr((e as Error).name === "NotAllowedError" ? "Camera access was refused. Allow it in your browser’s site settings, or choose a photo instead." : "The camera could not start. Choose a photo instead.");
-      }
-    })();
-    return () => {
-      live = false;
-      stream.current?.getTracks().forEach((t) => t.stop());
-    };
-  }, [facing]);
-
-  const shoot = () => {
-    const v = video.current;
-    if (!v || !v.videoWidth) return;
-    const c = document.createElement("canvas");
-    c.width = v.videoWidth;
-    c.height = v.videoHeight;
-    const g = c.getContext("2d")!;
-    if (facing === "user") {
-      g.translate(c.width, 0);
-      g.scale(-1, 1);
-    }
-    g.drawImage(v, 0, 0);
-    c.toBlob((b) => b && onPhoto(b), "image/jpeg", 0.92);
-  };
-
-  useEffect(() => {
-    if (count === null) return;
-    if (count === 0) {
-      shoot();
-      setCount(null);
-      return;
-    }
-    const t = setTimeout(() => setCount(count - 1), 1000);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [count]);
-
-  return (
-    <section className="camera">
-      {err ? (
-        <p className="message is-error">{err}</p>
-      ) : (
-        <div className="camera-view">
-          <video ref={video} playsInline muted className={facing === "user" ? "mirror" : ""} />
-          {/* body outline guide */}
-          <svg className="outline" viewBox="0 0 100 200" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-            <path
-              d="M50 14c7 0 12 6 12 13s-5 14-12 14-12-7-12-14 5-13 12-13zM36 44c-8 2-13 7-15 16l-6 42 7 2 8-36 2 40-2 74h10l3-62 7 0 3 62h10l-2-74 2-40 8 36 7-2-6-42c-2-9-7-14-15-16z"
-              fill="none"
-              stroke="white"
-              strokeWidth="0.9"
-              strokeDasharray="3 2"
-            />
-          </svg>
-          <p className="camera-hint">Fit your whole body inside the outline, feet included. Prop the phone up and step back.</p>
-          {count !== null && <div className="countdown" aria-live="assertive">{count}</div>}
-        </div>
-      )}
-      <div className="row">
-        <button className="btn btn-primary" onClick={() => setCount(delay)} disabled={!!err || count !== null}>
-          {count !== null ? "Get ready…" : `Take photo in ${delay} s`}
-        </button>
-        <select aria-label="Timer" value={delay} onChange={(e) => setDelay(Number(e.target.value))}>
-          {[3, 5, 10].map((d) => (
-            <option key={d} value={d}>
-              {d} s timer
-            </option>
-          ))}
-        </select>
-        <button className="btn" onClick={() => setFacing(facing === "user" ? "environment" : "user")}>
-          Switch camera
-        </button>
-        <button className="btn" onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
-    </section>
   );
 }
 

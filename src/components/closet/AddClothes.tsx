@@ -9,6 +9,7 @@ import { birefnetMask } from "@/lib/closet/cutout";
 import { typeIcon } from "@/lib/closet/icon";
 import { cropBox, detectionImage, loadPhoto, PhotoError, toBlob, trimAlpha, type LoadedPhoto } from "@/lib/closet/image";
 import { cutOut, type ModelProgress } from "@/lib/closet/cutout";
+import { Camera } from "@/components/ui/Camera";
 import { GARMENT_TYPES, TYPE_LABEL, FORMALITY, isAccessory, toHex, type DetectedItem, type Garment, type GarmentType } from "@/lib/closet/types";
 
 /* -------------------------------------------------------------------------- */
@@ -132,10 +133,11 @@ export function AddClothes({ onSaved, wishlist = false, files: initialFiles }: {
   const [dragging, setDragging] = useState(false);
   const [timing, setTiming] = useState<{ firstMs?: number; totalMs?: number; pieces: number } | null>(null);
   const pickRef = useRef<HTMLInputElement>(null);
-  const cameraRef = useRef<HTMLInputElement>(null);
+  const [camera, setCamera] = useState<null | { replace?: string }>(null);
   const replaceRef = useRef<HTMLInputElement>(null);
   const replacing = useRef<string | null>(null);
   const pending = useRef<File[] | null>(null);
+  const wantCamera = useRef(false);
   const photos = useRef(new Map<string, LoadedPhoto>());
   const modelFailed = useRef(false);
   const cutQueue = useRef(limiter(1)); // one cut-out at a time on the GPU, while tagging continues
@@ -384,6 +386,8 @@ export function AddClothes({ onSaved, wishlist = false, files: initialFiles }: {
     const f = pending.current;
     pending.current = null;
     if (f) run(f, true);
+    else if (wantCamera.current) setCamera({});
+    wantCamera.current = false;
   };
   const declineButLocal = () => {
     setAskConsent(false);
@@ -391,6 +395,8 @@ export function AddClothes({ onSaved, wishlist = false, files: initialFiles }: {
     const f = pending.current;
     pending.current = null;
     if (f) run(f, false);
+    else if (wantCamera.current) setCamera({});
+    wantCamera.current = false;
   };
   const choose = () => {
     if (consent === false && !localOnly) {
@@ -496,6 +502,18 @@ export function AddClothes({ onSaved, wishlist = false, files: initialFiles }: {
         start(Array.from(e.dataTransfer.files));
       }}
     >
+      <input ref={pickRef} type="file" accept="image/*" multiple hidden onChange={(e) => (start(Array.from(e.target.files ?? [])), (e.target.value = ""))} />
+      <input
+        ref={replaceRef}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f && replacing.current) replaceWith(replacing.current, f);
+          e.target.value = "";
+        }}
+      />
       {askConsent ? (
         <section className="consent" aria-live="polite">
           <h3>Before your first photo</h3>
@@ -519,6 +537,27 @@ export function AddClothes({ onSaved, wishlist = false, files: initialFiles }: {
             </button>
           </div>
         </section>
+      ) : camera ? (
+        <Camera
+          purpose="garment"
+          multiple={!camera.replace}
+          chooseLabel={camera.replace ? "Choose a photo" : "Choose photos"}
+          onCancel={() => setCamera(null)}
+          onChoose={() => {
+            const r = camera.replace;
+            setCamera(null);
+            if (r) {
+              replacing.current = r;
+              replaceRef.current?.click();
+            } else choose();
+          }}
+          onPhotos={(files) => {
+            const r = camera.replace;
+            setCamera(null);
+            if (r) replaceWith(r, files[0]);
+            else start(files);
+          }}
+        />
       ) : (
         <section className={`dropzone ${dragging ? "is-over" : ""}`} aria-label={wishlist ? "Add a product photo" : "Add photos of your clothes"}>
           <p className="dz-title">{wishlist ? "Try before you buy" : "Add clothes"}</p>
@@ -532,24 +571,10 @@ export function AddClothes({ onSaved, wishlist = false, files: initialFiles }: {
             <button className="btn btn-primary" onClick={choose} disabled={busy}>
               Choose photos
             </button>
-            <button className="btn" onClick={() => (consent === false && !localOnly ? setAskConsent(true) : cameraRef.current?.click())} disabled={busy}>
+            <button className="btn" onClick={() => (consent === false && !localOnly ? ((wantCamera.current = true), setAskConsent(true)) : setCamera({}))} disabled={busy}>
               Take a photo
             </button>
           </div>
-          <input ref={pickRef} type="file" accept="image/*" multiple hidden onChange={(e) => (start(Array.from(e.target.files ?? [])), (e.target.value = ""))} />
-          <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => (start(Array.from(e.target.files ?? [])), (e.target.value = ""))} />
-          <input
-            ref={replaceRef}
-            type="file"
-            accept="image/*"
-            capture="environment"
-            hidden
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f && replacing.current) replaceWith(replacing.current, f);
-              e.target.value = "";
-            }}
-          />
         </section>
       )}
 
@@ -627,15 +652,20 @@ export function AddClothes({ onSaved, wishlist = false, files: initialFiles }: {
                         ? "This piece is being worn, and it could not be separated from the person, so only its details are kept. Add a photo of it on its own (laid flat or held up)."
                         : `${d.visibility === "crowded" ? "Other clothes are in this crop" : "Only part of this piece shows"}${d.issue ? `: ${d.issue}` : ""}. Try-ons need a photo of the piece on its own.`}
                     </p>
-                    <button
-                      className="btn btn-small"
-                      onClick={() => {
-                        replacing.current = d.key;
-                        replaceRef.current?.click();
-                      }}
-                    >
-                      Add a separate photo
-                    </button>
+                    <div className="row">
+                      <button
+                        className="btn btn-small"
+                        onClick={() => {
+                          replacing.current = d.key;
+                          replaceRef.current?.click();
+                        }}
+                      >
+                        Choose a separate photo
+                      </button>
+                      <button className="btn btn-small" onClick={() => (setCamera({ replace: d.key }))}>
+                        Take a separate photo
+                      </button>
+                    </div>
                   </div>
                 )}
                 <label className="field">

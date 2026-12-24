@@ -315,7 +315,7 @@ export default function Experience() {
           )}
           {s.id === "closet" && (
             <div className="card-actions">
-              <button className="btn btn-primary" onClick={() => openWardrobe("clothes")}>
+              <button className="btn btn-primary" onClick={() => openWardrobe("clothes", !owned)}>
                 {owned ? "Open your wardrobe" : "Add clothes"}
               </button>
               <button className="btn" onClick={() => openWardrobe("accessories")}>
@@ -372,7 +372,7 @@ export default function Experience() {
       </div>
       <Stylist />
 
-      <ClosetPanel open={panel === "closet"} onClose={close} focusId={focus === "__wishlist__" || focus === "__accessories__" ? null : focus} files={dropFiles} wishlist={focus === "__wishlist__"} accessories={focus === "__accessories__"} />
+      <ClosetPanel open={panel === "closet"} onClose={close} focusId={focus?.startsWith("__") ? null : focus} files={dropFiles} wishlist={focus === "__wishlist__"} accessories={focus === "__accessories__" || focus === "__add_accessories__"} add={focus === "__add__" || focus === "__add_accessories__"} />
       <PeoplePanel open={panel === "people"} onClose={close} />
       <LookbookPanel open={panel === "looks"} onClose={close} />
       <ComparePanel open={panel === "compare"} onClose={close} />
