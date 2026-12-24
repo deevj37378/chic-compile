@@ -7,7 +7,7 @@
  */
 import { blockedGarmentName } from "../safety/text";
 import { isAccessory, normaliseType, type GarmentType } from "../closet/types";
-import type { Product, ShopQuery } from "./types";
+import type { Product, SearchResult, ShopQuery } from "./types";
 
 export interface Shop {
   host: string;
@@ -18,15 +18,21 @@ export interface Shop {
   delay: number;
   /** what it is good for, to fetch only relevant shops first */
   focus: ("western" | "formal" | "indian" | "shoes" | "casual")[];
+  /** feed pages to read (250 products each) */
+  pages?: number;
+  /** collections read as well, so a big shop's formalwear is included */
+  collections?: string[];
 }
 
 /**
  * Checked on 24 Dec 2026: robots.txt allows /products.json, and the terms of service have no
  * clause against automated access. Shops whose terms objected were dropped (Libas, Fabindia,
  * Red Tape, House of Masaba, Campus Sutra, Powerlook, Chumbak, The Pant Project, Style Union).
+ * Mochi was removed on 24 Dec: its feed marks every product as unavailable, so stock can't be shown.
+ * Rare Rabbit has thousands of products; its blazer, suit and formal-trouser collections are read too.
  */
 export const SHOPS: Shop[] = [
-  { host: "www.thehouseofrare.com", name: "Rare Rabbit", gender: "men", delay: 3, focus: ["formal", "western", "casual"] },
+  { host: "www.thehouseofrare.com", name: "Rare Rabbit", gender: "men", delay: 3, focus: ["formal", "western", "casual"], collections: ["blazer-fest", "guild-blazer-and-suits", "bandhgala-suit-for-men", "formal-trouser"] },
   { host: "rareism.com", name: "Rareism", gender: "women", delay: 3, focus: ["western", "formal"] },
   { host: "www.snitch.co.in", name: "Snitch", gender: "men", delay: 3, focus: ["casual", "western"] },
   { host: "www.bonkerscorner.com", name: "Bonkers Corner", gender: "any", delay: 10, focus: ["casual", "western"] },
@@ -38,7 +44,6 @@ export const SHOPS: Shop[] = [
   { host: "www.thebearhouse.com", name: "The Bear House", gender: "men", delay: 3, focus: ["casual", "formal"] },
   { host: "www.suta.in", name: "Suta", gender: "women", delay: 3, focus: ["indian"] },
   { host: "www.okhai.org", name: "Okhai", gender: "women", delay: 3, focus: ["indian"] },
-  { host: "www.mochishoes.com", name: "Mochi", gender: "any", delay: 3, focus: ["shoes"] },
   { host: "www.neemans.com", name: "Neeman's", gender: "any", delay: 10, focus: ["shoes"] },
 ];
 
@@ -90,9 +95,15 @@ const TYPE_WORDS: [RegExp, GarmentType][] = [
   [/\b(tie|bow ?tie)\b/i, "tie"],
 ];
 
+/** "Tuxedo shirt", "suit trousers", "blazer dress": the garment is the last word, not "suit". */
+const NOT_A_JACKET = /\b(t-?shirts?|tees?|shirts?|trousers?|pants?|dress|jump ?suits?|track ?suits?)\b/i;
+
 export function typeOf(productType: string, title: string): GarmentType {
   for (const src of [productType, title]) {
-    for (const [re, t] of TYPE_WORDS) if (re.test(src)) return t;
+    for (const [re, t] of TYPE_WORDS) {
+      if (t === "jacket" && re === TYPE_WORDS[0][0] && NOT_A_JACKET.test(src)) continue;
+      if (re.test(src)) return t;
+    }
   }
   return normaliseType(productType);
 }
@@ -157,7 +168,7 @@ const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w
 /** Specific garments: when asked for one, only titles that name it (or a close equivalent) count. */
 const NOUNS: [RegExp, RegExp][] = [
   [/\b(tux|tuxedo)s?\b/i, /\b(tux|tuxedo|dinner jacket)s?\b/i],
-  [/\bsuits?\b/i, /\b(suit|tuxedo)s?\b/i],
+  [/\b(?<!jump ?|track ?|swim ?|night ?)suits?\b/i, /\b(suit|tuxedo)s?\b/i],
   [/\bblazers?\b/i, /\b(blazer|suit jacket)s?\b/i],
   [/\bbombers?\b/i, /\bbombers?\b/i],
   [/\bsherwani\b/i, /\bsherwani\b/i],
@@ -181,10 +192,23 @@ export function namedGarment(text: string) {
   return null;
 }
 
+const SET_WORD = /^(suit|suits|tux|tuxedo|tuxedos)$/;
+/** Never a suit, whatever the title says. */
+const NOT_SUIT = /\b(jump ?suits?|track ?suits?|swim ?suits?|night ?suits?|blazer dress|dress|t-?shirts?|tees?|shirts?|sweatshirts?|hoodies?|polos?)\b/i;
+const UNSTITCHED = /\b(unstitched|salwar|dress material|kurta|suit set|churidar|anarkali|sharara|palazzo)\b/i;
+
+/** Does a product really answer a request for a suit or tuxedo? */
+function isSet(p: Product, q: ShopQuery) {
+  if (NOT_SUIT.test(p.title)) return false;
+  if (q.gender === "men" && (UNSTITCHED.test(p.title) || p.gender === "women")) return false;
+  if (UNSTITCHED.test(p.title)) return true; // a women's suit set, when not asked for menswear
+  return p.type === "jacket" || p.type === "coat";
+}
+
 /** Rank products for a request. Everything returned is real and in stock. */
 export function searchProducts(all: Product[], q: ShopQuery): Product[] {
   const named = namedGarment(`${q.q ?? ""} ${q.type ?? ""}`);
-  if (named) all = all.filter((p) => named.title.test(p.title));
+  if (named) all = all.filter((p) => named.title.test(p.title) && (!SET_WORD.test(named.word) || isSet(p, q)));
   const want = q.type ? typeOf(q.type, q.type) : q.q ? typeOf("", q.q) : null;
   const colour = (q.colour ?? COLOURS.find((c) => q.q?.toLowerCase().includes(c)) ?? "").toLowerCase();
   const qw = words(q.q ?? "").filter((w) => !["a", "an", "the", "for", "me", "on", "in", "with", "and", "how", "would", "look", "show", "find", "buy"].includes(w));
@@ -218,6 +242,99 @@ export function searchProducts(all: Product[], q: ShopQuery): Product[] {
     if (out.length >= Math.min(6, q.limit ?? 6)) break;
   }
   return out;
+}
+
+const BLAZER = /\b(blazer|suit jacket|tuxedo jacket|dinner jacket|sport ?coat)\b/i;
+const TROUSER_NOT = /\b(jeans?|joggers?|cargos?|track|shorts|denim|sweat|lounge|pyjama|pajama|palazzo|culottes?|wide ?leg|baggy|drawstring)\b/i;
+
+/**
+ * No suit for sale: a blazer and trousers from the same shop in the same colour, labelled
+ * "not a set". The cheaper pairs come first when there is a budget.
+ */
+function pairUp(all: Product[], q: ShopQuery, maxPrice?: number): Product[] {
+  const tux = /\b(tux|tuxedo)s?\b/i.test(`${q.q ?? ""} ${q.type ?? ""}`);
+  const colour = (q.colour ?? COLOURS.find((c) => q.q?.toLowerCase().includes(c)) ?? (tux ? "black" : "")).toLowerCase();
+  const fits = (p: Product) =>
+    p.inStock &&
+    (!q.gender || q.gender === "any" || p.gender === "any" || p.gender === q.gender) &&
+    (!q.size || !p.sizes.length || p.sizes.some((s) => s.toLowerCase() === q.size!.toLowerCase()));
+  const hasColour = (p: Product) => !colour || p.title.toLowerCase().includes(colour) || p.colours.some((c) => c.toLowerCase().includes(colour));
+  const blazers = all.filter((p) => fits(p) && p.type === "jacket" && BLAZER.test(p.title) && !NOT_SUIT.test(p.title) && hasColour(p));
+  const trousers = all.filter((p) => fits(p) && p.type === "trousers" && !TROUSER_NOT.test(p.title) && p.formality !== "casual" && hasColour(p));
+  const pairs: { b: Product; t: Product; total: number; score: number }[] = [];
+  for (const b of blazers)
+    for (const t of trousers) {
+      if (b.shopHost !== t.shopHost) continue;
+      const total = b.price + t.price;
+      if (maxPrice && total > maxPrice) continue;
+      let score = 0;
+      if (tux && /\b(tux|tuxedo|satin)\b/i.test(b.title)) score += 4;
+      if (/\b(tailored|slim|formal)\b/i.test(t.title)) score += 1;
+      if (/\bplain\b/i.test(b.title)) score += 1;
+      pairs.push({ b, t, total, score });
+    }
+  pairs.sort((x, y) => y.score - x.score || x.total - y.total);
+  const out: Product[] = [];
+  const used = new Set<string>();
+  for (const pr of pairs) {
+    if (used.has(pr.b.id) || used.has(pr.t.id)) continue;
+    used.add(pr.b.id);
+    used.add(pr.t.id);
+    const note = `Blazer and trousers, not a set · together ₹${pr.total.toLocaleString("en-IN")}`;
+    out.push({ ...pr.b, note }, { ...pr.t, note });
+    if (out.length >= 6) break;
+  }
+  return out;
+}
+
+/** A budget written in the request ("budget 10000 rupees", "under ₹8,000"). */
+export function budgetIn(text: string): number | undefined {
+  const m = text.match(/(?:budget|under|below|upto|up to|max(?:imum)?|within|less than)\s*(?:of\s*)?(?:₹|rs\.?|inr)?\s*([\d,]{3,})/i) ?? text.match(/(?:₹|rs\.?|inr)\s*([\d,]{3,})/i) ?? text.match(/([\d,]{3,})\s*(?:rupees|rs\b|inr\b)/i);
+  const n = m ? Number(m[1].replace(/,/g, "")) : NaN;
+  return n > 0 ? n : undefined;
+}
+
+/** Who the request is for, when it says ("menswear", "for women"). */
+export function genderIn(text: string): "men" | "women" | undefined {
+  if (/\b(women|womens|women's|womenswear|ladies|female)\b/i.test(text)) return "women";
+  if (/\b(men|mens|men's|menswear|male|gents)\b/i.test(text)) return "men";
+  return undefined;
+}
+
+/**
+ * The full search: what was asked for; for a suit or tuxedo with none for sale, a blazer and
+ * trousers instead; and when the budget is the reason for nothing, the nearest options above it.
+ */
+export function findProducts(all: Product[], query: ShopQuery): SearchResult {
+  const text = `${query.q ?? ""} ${query.type ?? ""}`;
+  const q: ShopQuery = { ...query, maxPrice: query.maxPrice ?? budgetIn(text), gender: query.gender && query.gender !== "any" ? query.gender : (genderIn(text) ?? query.gender) };
+  const named = namedGarment(text);
+  const set = !!named && SET_WORD.test(named.word);
+  const what = named?.word.startsWith("tux") ? "tuxedo" : "suit";
+  const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+
+  const exact = searchProducts(all, q);
+  if (exact.length) return { products: exact, kind: "exact" };
+  if (set) {
+    const pairs = pairUp(all, q, q.maxPrice);
+    if (pairs.length) return { products: pairs, kind: "pair", message: `No ${what} for sale in the listed shops${q.maxPrice ? ` under ${rupees(q.maxPrice)}` : ""}, so these are a blazer and matching trousers from the same shop. They are not sold as a set.` };
+  }
+  if (q.maxPrice) {
+    const open = { ...q, maxPrice: undefined };
+    const above = searchProducts(all, open).sort((a, b) => a.price - b.price);
+    if (above.length) return { products: above.map((p) => ({ ...p, note: `Above your budget of ${rupees(q.maxPrice!)}` })), kind: "over-budget", message: `Nothing under ${rupees(q.maxPrice)}. These are the nearest options above it.` };
+    if (set) {
+      const pairs = pairUp(all, open);
+      const byTotal: Product[] = [];
+      // cheapest pairs first, kept together
+      const groups: Product[][] = [];
+      for (let i = 0; i < pairs.length; i += 2) groups.push(pairs.slice(i, i + 2));
+      groups.sort((a, b) => a[0].price + a[1].price - (b[0].price + b[1].price));
+      for (const g of groups) byTotal.push(...g.map((p) => ({ ...p, note: `${p.note} · above your budget of ${rupees(q.maxPrice!)}` })));
+      if (byTotal.length) return { products: byTotal, kind: "over-budget", message: `No ${what}, and no blazer and trousers together under ${rupees(q.maxPrice)}. These pairs are the nearest above it.` };
+    }
+  }
+  return { products: [], kind: "none" };
 }
 
 /** Which shops to fetch first for a request (all others are fetched in the background). */

@@ -2587,3 +2587,8 @@ details.more > * + * {
   flex-basis: 100%;
   margin-top: 8px;
 }
+.shop-card-note {
+  margin: 2px 0 6px;
+  font-size: 0.78rem;
+  color: var(--accent, #9a4a1c);
+}

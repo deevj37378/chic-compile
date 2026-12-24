@@ -76,3 +76,52 @@ test("pictures only from the shops, over https, never private addresses", () => 
   for (const ip of ["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "::1", "fd00::1", "fe80::1", "::ffff:127.0.0.1", "0.0.0.0"]) assert.equal(privateAddress(ip), true, ip);
   for (const ip of ["23.227.38.65", "151.101.1.1", "2620:127:f00f::1"]) assert.equal(privateAddress(ip), false, ip);
 });
+
+/* ------------------------------- suits (24 Dec) ------------------------------- */
+import { findProducts, budgetIn, genderIn } from "../../src/lib/shops/catalog.ts";
+
+const rr = SHOPS.find((s) => s.name === "Rare Rabbit")!;
+const at = (title: string, price: number, s = rr) => normalise(P(title, { variants: [{ price: String(price), available: true, option1: "M", option2: "Black" }] }), s)!;
+
+test("a black suit with no suit for sale: blazer plus matching trousers, labelled not a set", () => {
+  const all = [
+    at("Rare Rabbit Men's Velvi Black Polyester Plain Tailored Fit Full Sleeve Blazer", 5599),
+    at("Rare Rabbit Men's Arne Black Cotton Blend Plain Regular Fit Trouser", 2799),
+    at("Rare Rabbit Men's Driver Black Polyester Jogger Trouser", 1999),
+    at("Men's Suit Up Graphic Black T-shirt", 999),
+    at("Rare Rabbit Men's Black Tuxedo Shirt", 3499),
+    at("Women's Black Blazer Dress", 3999),
+  ];
+  const r = findProducts(all, { q: "a black suit for a wedding, menswear, budget 10000 rupees" });
+  assert.equal(r.kind, "pair");
+  assert.deepEqual(r.products.map((p) => p.title.split(" ")[3]), ["Velvi", "Arne"]);
+  assert.ok(r.products.every((p) => /not a set/.test(p.note ?? "")));
+  assert.match(r.message!, /not sold as a set/);
+});
+
+test("suit false matches: T-shirts, tuxedo shirts, blazer dresses, jumpsuits, and unstitched sets for menswear", () => {
+  assert.equal(typeOf("", "Black Tuxedo Shirt"), "shirt");
+  assert.equal(typeOf("", "Black Suit Trousers"), "trousers");
+  const all = [at("Suit Yourself Black T-shirt", 999), at("Black Tuxedo Shirt", 2999), at("Black Blazer Dress", 3999), at("Black Linen Jumpsuit", 2999), at("Women's Black Unstitched Suit Set", 2499)];
+  assert.deepEqual(findProducts(all, { q: "black suit", gender: "men" }).products, []);
+  assert.equal(findProducts([at("Men's Black Two Piece Suit", 12999)], { q: "black suit menswear" }).kind, "exact");
+});
+
+test("a real suit is preferred to a pair; a tuxedo falls back too", () => {
+  const all = [at("Men's Navy Suit 2 Piece", 9999), at("Men's Black Plain Blazer", 4999), at("Men's Black Formal Trouser", 2499)];
+  assert.equal(findProducts(all, { q: "suit" }).kind, "exact");
+  const t = findProducts(all.slice(1), { q: "tuxedo" });
+  assert.equal(t.kind, "pair");
+});
+
+test("when the budget is the reason, say so and show the nearest above it", () => {
+  const all = [at("Men's Black Plain Blazer", 7999), at("Men's Black Formal Trouser", 3499)];
+  const r = findProducts(all, { q: "black suit", maxPrice: 10000 });
+  assert.equal(r.kind, "over-budget");
+  assert.match(r.message!, /under ₹10,000/);
+  assert.ok(r.products.every((p) => /above your budget/.test(p.note ?? "")));
+  assert.equal(budgetIn("budget 10000 rupees"), 10000);
+  assert.equal(budgetIn("under ₹8,500"), 8500);
+  assert.equal(genderIn("menswear please"), "men");
+  assert.equal(genderIn("for women"), "women");
+});

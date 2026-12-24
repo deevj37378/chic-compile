@@ -25,7 +25,7 @@ export interface ToolContext {
   /** show outfit option cards in the conversation */
   showOptions: (opts: OptionCard[]) => void;
   /** show real shop products as cards */
-  showProducts?: (products: Product[]) => void;
+  showProducts?: (products: Product[], message?: string) => void;
   /** a short line of progress, like "Checking Friday's weather" */
   progress: (text: string) => void;
   signal?: AbortSignal;
@@ -160,8 +160,15 @@ export async function runTool(name: string, args: Json, ctx: ToolContext): Promi
       if (r.refused) return { ok: false, error: "refused", say: SAFE_REPLY };
       if (r.error) return { ok: false, error: r.error };
       if (!r.products.length) return { ok: true, products: [], note: "Nothing suitable was found in the listed shops. Say so plainly, and offer the other route: paste a product link or a screenshot (Closet → Thinking of buying). Never invent a product." };
-      ctx.showProducts?.(r.products);
-      return { ok: true, shown: r.products.length, products: r.products.map((p) => ({ product_id: p.id, title: p.title, shop: p.shop, price: `₹${p.price}`, pieces: p.pieces, type: p.type })), note: "Cards are shown with photo, price, shop and stock. The first is the best match: if the visitor says 'try that on', use try_product with it." };
+      ctx.showProducts?.(r.products, r.message);
+      return {
+        ok: true,
+        shown: r.products.length,
+        match: r.kind ?? "exact",
+        ...(r.message ? { say_first: r.message } : {}),
+        products: r.products.map((p) => ({ product_id: p.id, title: p.title, shop: p.shop, price: `₹${p.price}`, pieces: p.pieces, type: p.type, ...(p.note ? { note: p.note } : {}) })),
+        note: "Cards are shown with photo, price, shop and stock. If say_first is given, tell the visitor that plainly (never call a blazer and trousers a suit). The first is the best match: if the visitor says 'try that on', use try_product with it.",
+      };
     }
     case "try_product": {
       const { lastProducts, seeItOnMe } = await import("../shops/client");

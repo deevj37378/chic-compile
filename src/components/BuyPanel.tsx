@@ -22,7 +22,7 @@ export function BuyPanel({ open, onClose }: { open: boolean; onClose: () => void
     setFound(null);
     setNote("");
     const r = await searchShops({ q, formality });
-    setNote(r.error ?? "");
+    setNote(r.error ?? r.message ?? "");
     setFound(r.products);
   };
   const titleId = useId();

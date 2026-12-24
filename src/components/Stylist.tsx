@@ -67,7 +67,7 @@ export function Stylist() {
         if (e.type === "progress") setProgress(e.text);
         if (e.type === "say") push({ who: "stylist", text: e.text });
         if (e.type === "options") push({ who: "stylist", text: "", cards: e.cards });
-        if (e.type === "products") push({ who: "stylist", text: "", products: e.products });
+        if (e.type === "products") push({ who: "stylist", text: e.message ?? "", products: e.products });
         if (e.type === "error") push({ who: "system", text: e.text, error: true });
       },
     });
@@ -129,7 +129,7 @@ export function Stylist() {
     const s = new LiveSession({
       confirm,
       showOptions: (cards) => push({ who: "stylist", text: "", cards }),
-      showProducts: (products) => push({ who: "stylist", text: "", products }),
+      showProducts: (products, message) => push({ who: "stylist", text: message ?? "", products }),
       memory: memoryText,
       scene: sceneText,
       onEvent: (e: LiveEvent) => {

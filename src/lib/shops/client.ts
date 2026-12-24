@@ -7,17 +7,17 @@ import { birefnetMask, cutOut } from "../closet/cutout";
 import { trimAlpha, toBlob } from "../closet/image";
 import type { Garment } from "../closet/types";
 import { localiseReset } from "../reset";
-import type { Product, ShopQuery } from "./types";
+import type { Product, SearchResult, ShopQuery } from "./types";
 
 /** The last list shown, so "try that on" means its best match. */
 export let lastProducts: Product[] = [];
 
-export async function searchShops(q: ShopQuery): Promise<{ products: Product[]; refused?: boolean; error?: string }> {
+export async function searchShops(q: ShopQuery): Promise<{ products: Product[]; refused?: boolean; error?: string; kind?: SearchResult["kind"]; message?: string }> {
   const r = await fetch("/api/shops/search", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(q) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) return { products: [], error: localiseReset(j.error ?? "The shops could not be searched just now.", j.resetAt) };
   lastProducts = j.products ?? [];
-  return { products: lastProducts, refused: j.refused };
+  return { products: lastProducts, refused: j.refused, kind: j.kind, message: j.message };
 }
 
 export const productImageUrl = (src: string) => `/api/shops/image?url=${encodeURIComponent(src)}`;

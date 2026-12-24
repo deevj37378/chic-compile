@@ -20,6 +20,7 @@ export function ProductCards({ products, confirm, onResult }: { products: Produc
             <strong>₹{p.price.toLocaleString("en-IN")}</strong> · {p.shop} · <span className="ok">In stock</span>
             {p.pieces > 1 ? ` · ${p.pieces}-piece set` : ""}
           </p>
+          {p.note && <p className="shop-card-note">{p.note}</p>}
           <div className="row tight">
             <button
               className="btn btn-small btn-primary"

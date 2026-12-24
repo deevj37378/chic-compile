@@ -26,7 +26,7 @@ export type AgentEvent =
   | { type: "progress"; text: string }
   | { type: "say"; text: string }
   | { type: "options"; cards: OptionCard[] }
-  | { type: "products"; products: Product[] }
+  | { type: "products"; products: Product[]; message?: string }
   | { type: "tool"; name: string; ok: boolean }
   | { type: "error"; text: string; retry: boolean };
 
@@ -106,7 +106,7 @@ export class StylistConversation {
       confirm: this.ui.confirm,
       progress: (t) => emit({ type: "progress", text: t }),
       showOptions: (cards) => emit({ type: "options", cards }),
-      showProducts: (products) => emit({ type: "products", products }),
+      showProducts: (products, message) => emit({ type: "products", products, message }),
       signal,
     };
     try {

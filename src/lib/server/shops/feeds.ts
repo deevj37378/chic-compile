@@ -21,7 +21,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function fromDisk(host: string) {
   try {
     const j = JSON.parse(await fs.readFile(path.join(DIR, `${host}.json`), "utf8")) as { at: number; products: Product[] };
-    return Date.now() - j.at < DAY ? j : null;
+    return Date.now() - j.at < DAY && j.products?.length ? j : null;
   } catch {
     return null;
   }
@@ -29,13 +29,25 @@ async function fromDisk(host: string) {
 
 async function fetchFeed(shop: Shop): Promise<Product[]> {
   const out: Product[] = [];
-  for (let page = 1; page <= PAGES; page++) {
-    if (page > 1) await sleep(shop.delay * 1000);
-    const r = await fetch(`https://${shop.host}/products.json?limit=250&page=${page}`, {
-      headers: { "user-agent": USER_AGENT, accept: "application/json" },
-      redirect: "follow",
-      signal: AbortSignal.timeout(20000),
-    });
+  const seen = new Set<string>();
+  const add = (list: FeedProduct[]) => {
+    for (const p of list) {
+      const n = normalise(p, shop);
+      if (n && !seen.has(n.id)) {
+        seen.add(n.id);
+        out.push(n);
+      }
+    }
+  };
+  // one request at a time, with the shop's crawl delay between them
+  let first = true;
+  const get = async (url: string) => {
+    if (!first) await sleep(shop.delay * 1000);
+    first = false;
+    return fetch(url, { headers: { "user-agent": USER_AGENT, accept: "application/json" }, redirect: "follow", signal: AbortSignal.timeout(20000) });
+  };
+  for (let page = 1; page <= (shop.pages ?? PAGES); page++) {
+    const r = await get(`https://${shop.host}/products.json?limit=250&page=${page}`);
     if (!r.ok) {
       if (page === 1) throw new Error(`${shop.name}: HTTP ${r.status}`);
       break;
@@ -44,12 +56,17 @@ async function fetchFeed(shop: Shop): Promise<Product[]> {
     if (text.length > 12_000_000) break;
     const j = JSON.parse(text) as { products?: FeedProduct[] };
     const list = j.products ?? [];
-    for (const p of list) {
-      const n = normalise(p, shop);
-      if (n) out.push(n);
-    }
+    add(list);
     if (list.length < 250) break;
   }
+  for (const c of shop.collections ?? []) {
+    const r = await get(`https://${shop.host}/collections/${encodeURIComponent(c)}/products.json?limit=250`).catch(() => null);
+    if (!r?.ok) continue;
+    const j = (await r.json().catch(() => ({}))) as { products?: FeedProduct[] };
+    add(j.products ?? []);
+  }
+  // an empty feed is a fault (blocked, changed or nothing in stock): never cache it
+  if (!out.length) throw new Error(`${shop.name}: no products in stock in the feed`);
   return out;
 }
 
