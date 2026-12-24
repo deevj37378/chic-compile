@@ -10,6 +10,7 @@ import { clearOutfit } from "@/lib/app/outfit";
 import { CloseButton, Sheet } from "./ui/Sheet";
 import { FigurePreview } from "./FigurePreview";
 import { Camera } from "./ui/Camera";
+import { personCut, preloadFigureModels } from "@/lib/figure/client";
 
 const PHOTO_CONSENT = 1;
 
@@ -44,6 +45,10 @@ export function PeoplePanel({ open, onClose }: { open: boolean; onClose: () => v
     getMeta<number>("photo-consent").then((v) => setConsented(v === PHOTO_CONSENT));
     return onStoreChange((s) => s === "people" && refresh());
   }, [refresh]);
+  // consent given before: get the figure models ready while the visitor picks a photo
+  useEffect(() => {
+    if (open && consented === true) preloadFigureModels();
+  }, [open, consented]);
 
   const choose = async (p: Person) => {
     await setCurrentPerson(p.id);
@@ -58,6 +63,8 @@ export function PeoplePanel({ open, onClose }: { open: boolean; onClose: () => v
     setBusy("Preparing the photo on this device…");
     try {
       const person = await makePerson(file, { sample: opts.sample, label: opts.sample ? SAMPLE_LABEL : `My photo ${people.filter((p) => !p.sample).length + 1}`, name: opts.name });
+      // the figure is made on this device while the photo is checked
+      personCut(person.hash, person.prepared).catch(() => {});
       setBusy("Checking the photo…");
       const check = await checkPhoto(person.prepared);
       person.check = check;
@@ -128,6 +135,7 @@ export function PeoplePanel({ open, onClose }: { open: boolean; onClose: () => v
               onClick={async () => {
                 await setMeta("photo-consent", PHOTO_CONSENT);
                 setConsented(true);
+                preloadFigureModels();
               }}
             >
               Agree

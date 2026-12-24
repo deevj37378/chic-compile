@@ -2,6 +2,52 @@
 
 import { useEffect, useRef, useState } from "react";
 import { personCut, saveEditedCut, shadowCanvas, type FigureCut } from "@/lib/figure/client";
+import { useFigureProgress, type FigureStage } from "@/lib/figure/progress";
+
+const STAGES: { id: FigureStage; label: string }[] = [
+  { id: "models", label: "Getting the body models ready" },
+  { id: "finding", label: "Finding you in the photo" },
+  { id: "remover", label: "Removing the background" },
+  { id: "finishing", label: "Checking head to feet and adding the shadow" },
+];
+
+/** Real stages, with download sizes on first use; a retry after 90 s. */
+function Making({ onRetry }: { onRetry: () => void }) {
+  const p = useFigureProgress();
+  const [secs, setSecs] = useState(0);
+  useEffect(() => {
+    const t0 = Date.now();
+    const t = setInterval(() => setSecs(Math.round((Date.now() - t0) / 1000)), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const at = Math.max(0, STAGES.findIndex((s) => s.id === p.stage));
+  const downloading = p.total > 0 && p.loaded < p.total;
+  const mb = (n: number) => Math.round(n / 1e6);
+  return (
+    <section className="figure-making" role="status" aria-live="polite">
+      <h3>Making your figure on this device</h3>
+      <ol className="making-steps">
+        {STAGES.map((s, i) => (
+          <li key={s.id} className={i < at ? "is-done" : i === at ? "is-now" : ""}>
+            <span aria-hidden="true">{i < at ? "✓" : i === at ? "•" : "○"}</span> {s.label}
+          </li>
+        ))}
+      </ol>
+      {downloading && (
+        <p className="small">
+          First time only: downloading {mb(p.loaded)} of {mb(p.total)} MB
+          <progress value={p.loaded} max={p.total} />
+        </p>
+      )}
+      <p className="muted small">{secs < 90 ? `${secs} s · you can keep using the page` : "This is taking longer than it should."}</p>
+      {secs >= 90 && (
+        <button className="btn btn-small" onClick={onRetry}>
+          Try again
+        </button>
+      )}
+    </section>
+  );
+}
 
 /**
  * "This is how you'll look": the cut-out on the Atelier's floor colour with its shadow, before
@@ -14,16 +60,18 @@ export function FigurePreview({ hash, prepared, onUse, onRetake, canUse }: { has
   const [editing, setEditing] = useState(false);
   const [mode, setMode] = useState<"add" | "erase">("erase");
 
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     setCut(null);
-    personCut(hash, prepared)
+    setError("");
+    personCut(hash, prepared, attempt > 0)
       .then((c) => live && setCut(c))
       .catch(() => live && setError("The cut-out could not be made on this device."));
     return () => {
       live = false;
     };
-  }, [hash, prepared]);
+  }, [hash, prepared, attempt]);
   useEffect(() => {
     if (!cut) return;
     const u = URL.createObjectURL(cut.blob);
@@ -31,13 +79,16 @@ export function FigurePreview({ hash, prepared, onUse, onRetake, canUse }: { has
     return () => URL.revokeObjectURL(u);
   }, [cut]);
 
-  if (error) return <p className="message is-error">{error}</p>;
-  if (!cut || !url)
+  if (error)
     return (
-      <p className="message" role="status">
-        Making your figure on this device…
-      </p>
+      <div className="message is-error" role="alert">
+        <p>{error}</p>
+        <button className="btn btn-small" onClick={() => setAttempt((a) => a + 1)}>
+          Try again
+        </button>
+      </div>
     );
+  if (!cut || !url) return <Making key={attempt} onRetry={() => setAttempt((a) => a + 1)} />;
   const q = cut.quality ?? { ok: true, problems: [], notes: [] };
 
   return (

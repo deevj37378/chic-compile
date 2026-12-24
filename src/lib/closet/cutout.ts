@@ -3,6 +3,7 @@
  * The model (about 100-125 MB) downloads once from Hugging Face and is cached by the browser;
  * photos never leave the device for this step.
  */
+import { reportDownload } from "../figure/progress";
 import { trimAlpha } from "./image";
 
 /**
@@ -98,6 +99,7 @@ export function loadSegmenter(onProgress?: (p: ModelProgress) => void): Promise<
     const progress_callback = (e: { status: string; file?: string; loaded?: number; total?: number }) => {
       if (e.status === "progress" && e.file) {
         files.set(e.file, { loaded: e.loaded ?? 0, total: e.total ?? 0 });
+        reportDownload(`remover:${e.file}`, e.loaded ?? 0, e.total ?? 0);
         let loaded = 0, total = 0;
         files.forEach((f) => ((loaded += f.loaded), (total += f.total)));
         onProgress?.({ loaded, total });
@@ -268,6 +270,11 @@ if (typeof window !== "undefined" && process.env.NODE_ENV !== "production") {
 }
 
 /** BiRefNet's soft mask at the canvas's full size (not trimmed), or null without WebGPU. */
+/** Start downloading the background remover early (after consent), so the figure is quick. */
+export function preloadSegmenter() {
+  loadSegmenter().catch(() => {});
+}
+
 export async function birefnetMask(canvas: HTMLCanvasElement): Promise<Mask | null> {
   const { RawImage } = await import("@huggingface/transformers");
   try {

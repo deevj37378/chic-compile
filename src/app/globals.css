@@ -2598,3 +2598,35 @@ details.more > * + * {
 .shop-card .row {
   flex-wrap: wrap;
 }
+.figure-making {
+  margin: 12px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line, #ddd);
+  border-radius: 14px;
+  background: var(--paper, #fff);
+}
+.figure-making h3 {
+  margin: 0 0 8px;
+}
+.making-steps {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.making-steps li {
+  color: var(--muted, #888);
+}
+.making-steps li.is-now {
+  color: inherit;
+  font-weight: 600;
+}
+.making-steps li.is-done {
+  color: inherit;
+}
+.figure-making progress {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}

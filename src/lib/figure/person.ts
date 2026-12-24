@@ -49,7 +49,13 @@ let tools: Promise<{ seg: import("@mediapipe/tasks-vision").ImageSegmenter; pose
 function loadTools() {
   tools ??= (async () => {
     const v: Vision = await import("@mediapipe/tasks-vision");
-    const files = await v.FilesetResolver.forVisionTasks(`${BASE}/wasm`);
+    const { fetchWithProgress } = await import("./progress");
+    // the model files are fetched here (with progress shown) and handed over as buffers
+    const [files, segModel, poseModel] = await Promise.all([
+      v.FilesetResolver.forVisionTasks(`${BASE}/wasm`),
+      fetchWithProgress(`${BASE}/models/selfie_multiclass_256x256.tflite`, "body parts model"),
+      fetchWithProgress(`${BASE}/models/pose_landmarker_full.task`, "pose model"),
+    ]);
     const make = async <T,>(f: (delegate: "GPU" | "CPU") => Promise<T>) => {
       try {
         return await f("GPU");
@@ -58,13 +64,18 @@ function loadTools() {
       }
     };
     const [seg, pose] = await Promise.all([
-      make((delegate) => v.ImageSegmenter.createFromOptions(files, { baseOptions: { modelAssetPath: `${BASE}/models/selfie_multiclass_256x256.tflite`, delegate }, runningMode: "IMAGE", outputCategoryMask: true, outputConfidenceMasks: false })),
-      make((delegate) => v.PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: `${BASE}/models/pose_landmarker_full.task`, delegate }, runningMode: "IMAGE", numPoses: 2 })),
+      make((delegate) => v.ImageSegmenter.createFromOptions(files, { baseOptions: { modelAssetBuffer: segModel, delegate }, runningMode: "IMAGE", outputCategoryMask: true, outputConfidenceMasks: false })),
+      make((delegate) => v.PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetBuffer: poseModel, delegate }, runningMode: "IMAGE", numPoses: 2 })),
     ]);
     return { seg, pose };
   })();
   tools.catch(() => (tools = null));
   return tools;
+}
+
+/** Start downloading and preparing the body models early (after consent), without running them. */
+export function preloadPersonTools() {
+  loadTools().catch(() => {});
 }
 
 // MediaPipe selfie multiclass categories
@@ -107,7 +118,11 @@ export async function personFigure(source: Blob, maxSide = 2048): Promise<Person
   const problems: string[] = [];
   const notes: string[] = [];
 
+  const { setFigureStage, yieldToPage } = await import("./progress");
+  setFigureStage("models");
   const { seg, pose } = await loadTools();
+  setFigureStage("finding");
+  await yieldToPage();
   const sr = seg.segment(c);
   const cat = sr.categoryMask!.getAsUint8Array().slice();
   const mw = sr.categoryMask!.width,
@@ -135,7 +150,11 @@ export async function personFigure(source: Blob, maxSide = 2048): Promise<Person
   // (handled by keepPerson below when they are separate; when joined, the quality note asks)
 
   // BiRefNet for the fine edge, limited to near the person
+  setFigureStage("remover");
+  await yieldToPage();
   const bir = await birefnetMask(c);
+  setFigureStage("finishing");
+  await yieldToPage();
   const near = dilate(P, w, h, Math.max(4, Math.round(h * 0.012)));
   const core = erode(P, w, h, Math.max(2, Math.round(h * 0.006)));
   const alpha = new Uint8Array(w * h);

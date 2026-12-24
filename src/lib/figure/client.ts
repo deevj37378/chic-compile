@@ -32,8 +32,9 @@ export const CUT_VERSION = "v4";
 
 const inflight = new Map<string, Promise<FigureCut>>();
 
-export function figureCut(key: string, image: Blob): Promise<FigureCut> {
+export function figureCut(key: string, image: Blob, fresh = false): Promise<FigureCut> {
   const k = `cut:${CUT_VERSION}:${key}`;
+  if (fresh) inflight.delete(k);
   let p = inflight.get(k);
   if (p) return p;
   p = (async () => {
@@ -83,7 +84,10 @@ export function figureCut(key: string, image: Blob): Promise<FigureCut> {
     return res;
   })();
   inflight.set(k, p);
-  p.finally(() => inflight.delete(k));
+  p.finally(() => {
+    inflight.delete(k);
+    import("./progress").then((m) => m.setFigureStage("done"));
+  }).catch(() => {});
   return p;
 }
 
@@ -146,7 +150,14 @@ export const getTurnSet = (key: string) => getMeta<TurnSet>(`turn:${key}`);
 export const saveTurnSet = (t: TurnSet) => setMeta(`turn:${t.key}`, t);
 
 /** The visitor's own figure for a photo (used by the preview before the photo is saved). */
-export const personCut = (hash: string, prepared: Blob) => figureCut(hash, prepared);
+export const personCut = (hash: string, prepared: Blob, fresh = false) => figureCut(hash, prepared, fresh);
+
+/** Download and prepare the figure models in the background (call once consent is given). */
+export async function preloadFigureModels() {
+  const [{ preloadPersonTools }, { preloadSegmenter }] = await Promise.all([import("./person"), import("../closet/cutout")]);
+  preloadPersonTools();
+  preloadSegmenter();
+}
 
 /** Save a touched-up cut-out in place of the automatic one. */
 export async function saveEditedCut(hash: string, cut: FigureCut) {
