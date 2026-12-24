@@ -16,3 +16,9 @@ __pycache__/
 test/fixtures/clothes/*-full.jpg
 private/
 public/mediapipe/
+
+# build prompts (kept local)
+FINAL_BUILD_PROMPT.md
+FINAL_FIX_PROMPT.md
+LAUNCH_PROMPT.md
+BUILD_PROMPT.md
