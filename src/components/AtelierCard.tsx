@@ -130,6 +130,7 @@ export function AtelierCard() {
         </ol>
       )}
 
+      {running && <TryOnProgress done={o.steps.length} total={o.total} startedAt={o.layerStartedAt} />}
       {o.message && o.status !== "idle" && (
         <p className={`status status-${o.status}`} role="status">
           {running && <span className="dotdot" aria-hidden="true" />} {o.message}
@@ -201,6 +202,7 @@ export function AtelierCard() {
               {o.lookId ? "Saved ✓" : "Save"}
             </button>
           )}
+          {o.steps.length > 0 && <BeforeAfter />}
           <button className="btn btn-small" onClick={() => askStylist(o.steps.length ? "What do you think of this look on me? Be specific about the clothes." : "What should I try on today?")}>
             Ask the stylist
           </button>
@@ -304,6 +306,46 @@ export function AtelierCard() {
         </details>
       )}
       <p className="card-note">AI-generated visualisation. Not proof of fit.</p>
+    </div>
+  );
+}
+
+/** Hold to see the original photo (press and hold, or Enter/Space to switch). */
+function BeforeAfter() {
+  const on = useApp((s) => s.compareOriginal);
+  useEffect(() => () => setApp({ compareOriginal: false }), []);
+  return (
+    <button
+      className="btn btn-small"
+      aria-pressed={on}
+      title="Hold to see your photo without the try-on"
+      onPointerDown={() => setApp({ compareOriginal: true })}
+      onPointerUp={() => setApp({ compareOriginal: false })}
+      onPointerLeave={() => on && setApp({ compareOriginal: false })}
+      onClick={(e) => e.detail === 0 && setApp({ compareOriginal: !on })}
+    >
+      {on ? "Showing before" : "Hold: before"}
+    </button>
+  );
+}
+
+/** A layer usually takes 14–18 s (measured); the bar follows the real layers and never fills before the result. */
+const LAYER_MS = 18000;
+function TryOnProgress({ done, total, startedAt }: { done: number; total: number; startedAt?: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(id);
+  }, []);
+  const part = startedAt ? Math.min(0.92, 1 - Math.exp(-(now - startedAt) / (LAYER_MS / 2))) : 0;
+  const frac = Math.min(0.98, (done + (done < total ? part : 0)) / Math.max(1, total));
+  const left = startedAt && done < total ? Math.max(0, Math.round((LAYER_MS * (total - done) - (now - startedAt)) / 1000)) : null;
+  return (
+    <div className="tryon-progress">
+      <progress max={1} value={frac} aria-label={`Try-on progress: layer ${Math.min(done + 1, total)} of ${total}`} />
+      <p className="small muted">
+        {left !== null && left > 0 ? `About ${left} s left.` : "Almost there…"} You can keep looking around; it carries on.
+      </p>
     </div>
   );
 }

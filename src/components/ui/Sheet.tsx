@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 /** A modal sheet: traps nothing exotic, but focuses itself, closes on Escape and stops page scroll. */
 export function Sheet({ children, onClose, labelledBy, wide }: { children: ReactNode; onClose: () => void; labelledBy: string; wide?: boolean }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     document.documentElement.classList.add("modal-open");
     const prev = document.activeElement as HTMLElement | null;
@@ -21,9 +21,9 @@ export function Sheet({ children, onClose, labelledBy, wide }: { children: React
   }, [onClose]);
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <div ref={ref} className={`sheet ${wide ? "sheet-wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={labelledBy} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
+      <section ref={ref} className={`sheet ${wide ? "sheet-wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={labelledBy} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
         {children}
-      </div>
+      </section>
     </div>
   );
 }

@@ -37,13 +37,13 @@ export function BuyPanel({ open, onClose }: { open: boolean; onClose: () => void
 
   return (
     <Sheet onClose={onClose} labelledBy={titleId}>
-      <header className="sheet-head">
+      <div className="sheet-head">
         <div>
           <p className="card-index">Shopping, honestly</p>
           <h2 id={titleId}>What to buy next</h2>
         </div>
         <CloseButton onClick={onClose} />
-      </header>
+      </div>
       {closet.length < 2 ? (
         <p className="muted">Add a few clothes first. Gaps are measured against what you actually own.</p>
       ) : (

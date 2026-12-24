@@ -1,5 +1,6 @@
 "use client";
 
+import { removeWithUndo } from "@/lib/undo";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { all, del, getMeta, onStoreChange, put, setMeta, wipeAll } from "@/lib/closet/db";
 import type { Memory, Settings } from "@/lib/model";
@@ -36,13 +37,13 @@ export function DataPanel({ open, onClose }: { open: boolean; onClose: () => voi
 
   return (
     <Sheet onClose={onClose} labelledBy={titleId}>
-      <header className="sheet-head">
+      <div className="sheet-head">
         <div>
           <p className="card-index">Settings</p>
           <h2 id={titleId}>Your data and style memory</h2>
         </div>
         <CloseButton onClick={onClose} />
-      </header>
+      </div>
       {msg && (
         <p className="message" role="status">
           {msg}
@@ -58,7 +59,7 @@ export function DataPanel({ open, onClose }: { open: boolean; onClose: () => voi
             <li key={m.id}>
               <span className="badge">{m.kind}</span>
               <input defaultValue={m.text} aria-label="Memory" maxLength={160} onBlur={(e) => e.target.value.trim() && e.target.value !== m.text && put("memory", { ...m, text: e.target.value.trim(), source: "you" })} />
-              <button className="icon-btn danger" aria-label={`Forget: ${m.text}`} onClick={() => del("memory", m.id)}>
+              <button className="icon-btn danger" aria-label={`Forget: ${m.text}`} onClick={() => removeWithUndo("memory", m.id, "that memory")}>
                 ×
               </button>
             </li>
@@ -116,12 +117,11 @@ export function DataPanel({ open, onClose }: { open: boolean; onClose: () => voi
           <ul className="plain">
             <li>
               Try-ons left for you: <strong>{quota.remaining.tryon}</strong> of {quota.remaining.tryonLimit}
-              {quota.clothsy.credits !== null ? ` (the service has ${quota.clothsy.credits} credits in total)` : ""}
             </li>
             <li>Stylist requests left: {quota.remaining.model}</li>
             <li>Voice sessions left: {quota.remaining.live}</li>
             <li>Turning views left: {quota.remaining.gpu}</li>
-            {!quota.durable && <li className="muted small">This server counts in memory only (development), so counts reset when it restarts.</li>}
+            {!quota.durable && <li className="muted small">These counts may start again if the site restarts.</li>}
             {quota.judge && <li>Access code active: you are using the reserved allowance.</li>}
           </ul>
         ) : (

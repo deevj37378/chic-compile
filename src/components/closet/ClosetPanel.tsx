@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { deleteGarment, listGarments, onClosetChange, updateGarment } from "@/lib/closet/db";
+import { removeWithUndo } from "@/lib/undo";
+import { listGarments, onClosetChange, updateGarment } from "@/lib/closet/db";
 import { ACCESSORY_SECTIONS, AVAILABILITY, AVAILABILITY_LABEL, FORMALITY, GARMENT_TYPES, isAccessory, SEASONS, TYPE_LABEL, WARDROBE_SECTIONS, type Availability, type Garment, type GarmentType } from "@/lib/closet/types";
 import { combinations, duplicates, SLOT_OF, today, wearStats } from "@/lib/outfits/rules";
 import { markWorn, wearOutfit } from "@/lib/app/outfit";
@@ -91,7 +92,7 @@ export function ClosetPanel({ open, onClose, focusId, files, wishlist, accessori
 
   return (
     <Sheet onClose={onClose} labelledBy={titleId} wide>
-      <header className="sheet-head">
+      <div className="sheet-head">
         <div>
           <p className="card-index">{wishlist ? "Not owned: trying" : "01 · The Closet"}</p>
           <h2 id={titleId}>{view.kind === "add" ? (wishlist ? "Add something to try" : accessories ? "Add accessories" : "Add clothes") : detail ? detail.name : wishlist ? "Thinking of buying" : accessories ? "Your accessories" : "Your wardrobe"}</h2>
@@ -108,7 +109,7 @@ export function ClosetPanel({ open, onClose, focusId, files, wishlist, accessori
             </svg>
           </button>
         </div>
-      </header>
+      </div>
 
       {view.kind === "add" && <AddClothes wishlist={wishlist} files={view.files} onSaved={(ids) => setView(ids.length === 1 ? { kind: "detail", id: ids[0] } : { kind: "list" })} />}
 
@@ -387,7 +388,7 @@ function GarmentDetail({ g, thumb, all, onDeleted, onClose }: { g: Garment; thum
               <button
                 className="btn"
                 onClick={async () => {
-                  await deleteGarment(g.id);
+                  await removeWithUndo("garments", g.id, g.name);
                   onDeleted();
                 }}
               >
@@ -404,11 +405,11 @@ function GarmentDetail({ g, thumb, all, onDeleted, onClose }: { g: Garment; thum
         <div className="row danger-row">
           {confirmDel ? (
             <>
-              <span>Delete {g.name} for good?</span>
+              <span>Delete {g.name}?</span>
               <button
                 className="btn btn-danger"
                 onClick={async () => {
-                  await deleteGarment(g.id);
+                  await removeWithUndo("garments", g.id, g.name);
                   onDeleted();
                 }}
               >

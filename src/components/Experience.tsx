@@ -9,6 +9,7 @@ import { getStop, setProgress, subscribe, tour } from "@/lib/progress";
 import { ClosetPanel } from "./closet/ClosetPanel";
 import { openWardrobe, WardrobeCaptions } from "./Wardrobe";
 import { PeoplePanel } from "./PeoplePanel";
+import { UndoToast } from "./UndoToast";
 import { AtelierCard } from "./AtelierCard";
 import { LookbookPanel, ComparePanel } from "./LookbookPanel";
 import { DataPanel } from "./DataPanel";
@@ -229,6 +230,7 @@ export default function Experience() {
       </div>
       {/* captions on things in the room (the wardrobes), as real buttons */}
       <WardrobeCaptions />
+      <UndoToast />
       <div className={`loader ${ready ? "is-done" : ""}`} role="status" aria-live="polite">
         <span>Opening the house…</span>
       </div>
@@ -257,7 +259,7 @@ export default function Experience() {
         </nav>
       </header>
       {ready && nextStep && stop > 0 && !panel && (
-        <div className="first-steps" role="group" aria-label={`Getting started: ${doneSteps} of 3 done`}>
+        <aside className="first-steps" aria-label={`Getting started: ${doneSteps} of 3 done`}>
           <span className="first-bar" aria-hidden="true">
             {steps.map((x, i) => (
               <span key={i} className={x.done ? "is-done" : ""} />
@@ -269,7 +271,7 @@ export default function Experience() {
           <button className="btn btn-small btn-primary" onClick={nextStep.act}>
             {nextStep.label}
           </button>
-        </div>
+        </aside>
       )}
       {!online && (
         <p className="offline" role="status">
@@ -277,7 +279,7 @@ export default function Experience() {
         </p>
       )}
 
-      <section className="hero" aria-hidden={stop !== 0}>
+      <section className="hero" aria-label="Welcome" aria-hidden={stop !== 0}>
         <p className="hero-kicker">Your wardrobe, at home in 3D</p>
         <h1>
           Nothing to wear?

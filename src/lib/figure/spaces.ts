@@ -6,7 +6,7 @@ import { Client, handle_file } from "@gradio/client";
 
 export class QuotaError extends Error {
   constructor(space: string, detail: string) {
-    super(`The free Hugging Face GPU quota for ${space} is used up. Try again later. (${detail.slice(0, 140)})`);
+    super(`Today’s free allowance for this is used up. Try again later.`);
     this.name = "QuotaError";
   }
 }
@@ -41,7 +41,7 @@ export const fileArg = (buf: Buffer, type = "image/png") => handle_file(new Blob
 /** Download a file a Space returned (fetching the link directly; the client's own download can stall). */
 export async function fetchResult(ref: unknown): Promise<Buffer> {
   const url = typeof ref === "string" ? ref : (ref as { url?: string })?.url;
-  if (!url || !url.startsWith("http")) throw new Error("Space returned no downloadable file");
+  if (!url || !url.startsWith("http")) throw new Error("No picture came back. Try again later.");
   const t = token();
   const res = await fetch(url, { headers: t ? { Authorization: `Bearer ${t}` } : {} });
   if (!res.ok) throw new Error(`Downloading a Space result failed with HTTP ${res.status}`);

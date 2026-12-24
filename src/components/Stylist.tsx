@@ -7,6 +7,7 @@ import { LiveSession, type LiveEvent } from "@/lib/agent/live";
 import { memoryText, runTool, type OptionCard } from "@/lib/agent/tools";
 import type { Product } from "@/lib/shops/types";
 import { ProductCards } from "./ProductCards";
+import { GarmentThumbs } from "./GarmentThumbs";
 import { getApp, setApp, subscribeApp, useApp } from "@/lib/app/state";
 import { wearOutfit } from "@/lib/app/outfit";
 import { captureView } from "./sceneBridge";
@@ -205,7 +206,9 @@ export function Stylist() {
                 ) : m.cards ? (
                   <div key={m.id} className="option-cards">
                     {m.cards.map((c, i) => (
-                      <article key={i} className="option-card">
+                      <article key={i} className={`option-card ${i === 0 ? "is-best" : ""}`}>
+                        {i === 0 && m.cards!.length > 1 && <span className="option-best">Best match</span>}
+                        <GarmentThumbs ids={c.garmentIds} names={names} />
                         <p className="option-title">{c.title}</p>
                         <p className="option-pieces">{c.garmentIds.map((id) => names[id] ?? "…").join(" · ")}</p>
                         <p className="option-reason">{c.reason}</p>
@@ -215,7 +218,7 @@ export function Stylist() {
                             window.dispatchEvent(new CustomEvent("app:goto", { detail: 3 }));
                             const r = await wearOutfit(c.garmentIds, { reason: c.reason, confirmLast: (n) => confirm(`This uses your last ${n === 1 ? "try-on" : `${n} try-ons`} today. Go ahead?`) });
                             if (!r.ok) push({ who: "system", text: r.message, error: true });
-                            else convo.current?.note("user", `(I tried on "${c.title}". Check score: ${r.score ?? "not available"}.)`);
+                            else convo.current?.note("user", `(I tried on "${c.title}". Check: ${r.score === undefined || r.score === null ? "not available" : r.score >= 70 ? "looks right" : "not right"}.)`);
                           }}
                         >
                           Try this on

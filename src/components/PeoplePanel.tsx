@@ -85,13 +85,13 @@ export function PeoplePanel({ open, onClose }: { open: boolean; onClose: () => v
 
   return (
     <Sheet onClose={onClose} labelledBy={titleId}>
-      <header className="sheet-head">
+      <div className="sheet-head">
         <div>
           <p className="card-index">You</p>
           <h2 id={titleId}>Your photo</h2>
         </div>
         <CloseButton onClick={onClose} />
-      </header>
+      </div>
 
       {!canAdd ? (
         <section className="consent">
@@ -108,7 +108,7 @@ export function PeoplePanel({ open, onClose }: { open: boolean; onClose: () => v
               <strong>Clothsy AI</strong> makes the try-on images. They keep uploaded photos for up to 24 hours to make the try-on (and delete files within 35 days at the latest).
             </li>
             <li>
-              <strong>Hugging Face</strong> (the FASHN backup engine and turning views) only if you choose to use them; they run on public Spaces.
+              <strong>Hugging Face</strong> (the free backup try-on and turning views) only if you choose to use them.
             </li>
             <li>This app keeps no copy on its server and never writes your photo to a log. Try-on images are AI-generated visualisations, not proof of fit.</li>
           </ul>

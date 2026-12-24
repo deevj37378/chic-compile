@@ -69,7 +69,7 @@ async function makeOneSide(image: Buffer, deg: number, outfit: string, hfToken?:
   } catch (e) {
     const msg = e instanceof Error ? e.message : JSON.stringify(e);
     if (/quota|exceeded|zerogpu|runs limit|429/i.test(msg))
-      throw new HttpError(429, hfToken ? "Your free Hugging Face GPU allowance is used up for today. It resets 24 hours after you first used it." : "Today's free GPU allowance for turning views is used up. The front view stays; try turning again tomorrow.", "GPU_QUOTA");
+      throw new HttpError(429, hfToken ? "Your free turning allowance is used up for today. It comes back 24 hours after you first used it." : "Turning is used up for today. The front view stays; try turning again tomorrow.", "GPU_QUOTA");
     throw new HttpError(503, "The turning service did not answer. Try again in a minute.", "UNAVAILABLE");
   }
 }
@@ -80,7 +80,7 @@ function run(cmd: string, args: string[], env: NodeJS.ProcessEnv) {
 
 async function localView(image: Buffer, prompt: string): Promise<Buffer> {
   const bin = process.env.TURN_MFLUX_BIN;
-  if (!bin) throw new HttpError(503, "The local turning engine is not set up (TURN_MFLUX_BIN).", "NOT_CONFIGURED");
+  if (!bin) throw new HttpError(503, "Turning is not available on this server.", "NOT_CONFIGURED");
   const dir = await mkdtemp(path.join(tmpdir(), "chic-turn-"));
   try {
     const src = path.join(dir, "front.jpg");
@@ -90,7 +90,7 @@ async function localView(image: Buffer, prompt: string): Promise<Buffer> {
     return await readFile(out);
   } catch (e) {
     if (e instanceof HttpError) throw e;
-    throw new HttpError(503, "The local turning engine failed. Check that mflux is installed.", "UNAVAILABLE");
+    throw new HttpError(503, "Turning did not work this time. Try again later.", "UNAVAILABLE");
   } finally {
     rm(dir, { recursive: true, force: true }).catch(() => {});
   }

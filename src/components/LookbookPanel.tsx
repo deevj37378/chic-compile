@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { getMeta, listGarments, onStoreChange, patch, setMeta } from "@/lib/closet/db";
 import type { DayPlan, Look, Settings } from "@/lib/model";
-import { deleteLook, listLooks, listPlans, markWorn, planDay, unplanDay, wearLook } from "@/lib/app/outfit";
+import { removeWithUndo } from "@/lib/undo";
+import { listLooks, listPlans, markWorn, planDay, unplanDay, wearLook } from "@/lib/app/outfit";
 import { setApp, useApp } from "@/lib/app/state";
 import { download, labelledImage, lookImage } from "@/lib/looks";
 import { describe, findPlace, forecast, type DayWeather } from "@/lib/weather";
@@ -90,13 +91,13 @@ export function LookbookPanel({ open, onClose }: { open: boolean; onClose: () =>
 
   return (
     <Sheet onClose={onClose} labelledBy={titleId} wide>
-      <header className="sheet-head">
+      <div className="sheet-head">
         <div>
           <p className="card-index">03 · The Lookbook</p>
           <h2 id={titleId}>{tab === "looks" ? "Saved looks" : "Your week"}</h2>
         </div>
         <CloseButton onClick={onClose} />
-      </header>
+      </div>
       <div className="seg" role="tablist">
         <button role="tab" aria-selected={tab === "looks"} className={tab === "looks" ? "is-on" : ""} onClick={() => setTab("looks")}>
           Looks ({looks.length})
@@ -246,7 +247,7 @@ function LookCard({ look, names, selected, onSelect, onWear, onMsg }: { look: Lo
         </button>
         {confirm ? (
           <>
-            <button className="btn btn-small btn-danger" onClick={() => deleteLook(look.id)}>
+            <button className="btn btn-small btn-danger" onClick={() => removeWithUndo("looks", look.id, `“${look.name}”`)}>
               Delete
             </button>
             <button className="btn btn-small" onClick={() => setConfirm(false)}>
@@ -273,13 +274,13 @@ export function ComparePanel({ open, onClose }: { open: boolean; onClose: () => 
   if (!open) return null;
   return (
     <Sheet onClose={onClose} labelledBy={titleId} wide>
-      <header className="sheet-head">
+      <div className="sheet-head">
         <div>
           <p className="card-index">Compare</p>
           <h2 id={titleId}>Side by side</h2>
         </div>
         <CloseButton onClick={onClose} />
-      </header>
+      </div>
       <div className="compare">
         {looks.map((l) => (
           <CompareItem key={l.id} look={l} />

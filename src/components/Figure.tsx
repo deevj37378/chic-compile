@@ -108,7 +108,9 @@ export const PARTS: Record<string, [number, number]> = {
 
 export function Figure({ position }: { position: THREE.Vector3; facing?: number }) {
   const personId = useApp((s) => s.personId);
-  const lastStep = useApp((s) => s.outfit.steps.at(-1));
+  const outfitStep = useApp((s) => s.outfit.steps.at(-1));
+  const compareOriginal = useApp((s) => s.compareOriginal);
+  const lastStep = compareOriginal ? undefined : outfitStep;
   const lighting = useApp((s) => s.lighting);
   const { camera, gl } = useThree();
   const [front, setFront] = useState<Loaded | null>(null);

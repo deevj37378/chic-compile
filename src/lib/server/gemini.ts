@@ -74,7 +74,7 @@ export async function generate(contents: Content[], opts: GenerateOptions = {}):
   let limited = false;
   let lastStatus = 502;
   const models = (opts.models ?? VISION_MODELS).filter((m) => (resting.get(m) ?? 0) < Date.now());
-  if (!models.length) throw new GeminiError("Today’s free AI allowance is used up on every model. It resets at midnight Pacific time.", 429, "daily-limit");
+  if (!models.length) throw new GeminiError("Today’s free AI allowance is used up on every model. It comes back later today (at midnight in California).", 429, "daily-limit");
   for (const model of models) {
     let thinking: object | undefined = opts.thinking === null ? undefined : { thinkingLevel: opts.thinking ?? "low" };
     let timeouts = 0;
@@ -148,7 +148,7 @@ export async function generate(contents: Content[], opts: GenerateOptions = {}):
     }
   }
   if (busy) throw new GeminiError("Google’s AI service is busy or slow right now. Try again in a minute.", 503, "busy");
-  if (limited) throw new GeminiError("Today’s free AI allowance is used up. It resets at midnight Pacific time.", 429, "daily-limit");
+  if (limited) throw new GeminiError("Today’s free AI allowance is used up. It comes back later today (at midnight in California).", 429, "daily-limit");
   throw new GeminiError(lastStatus === 504 ? "The AI took too long to answer. Try again." : "The AI could not answer. Try again.", lastStatus);
 }
 

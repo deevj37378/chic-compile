@@ -181,6 +181,18 @@ Zero Clothsy credits and zero Hugging Face runs: the test server runs with `LIMI
 6. Turning: **blocked** — no Hugging Face runs allowed in this round, and the local FLUX turn runs only on this Mac. Every turning view is already checked before display (section 1); the limit stays ±90°.
 7. The stylist gets exact counts by type (`closet_by_type`). 8. A new message cancels the one still running. 9. "Mhm", "ok", "haan" and the like get "I'm here when you're ready." with no model call and no tool.
 
+### 10. More improvements — done
+- Navigation: the logo and room dots sit on a light glass pill, readable over any room; on wide screens every room is named under its dot, on phones the room's name is in its card (a floating label hit the stylist buttons).
+- Atelier panel: "Change outfit", "Save", "Hold: before" and "Ask the stylist"; lighting, turning, naming, "I wore this today", designer versions, "Back to my photo" and Details are under "More". On desktop the panel sits left of the figure; on phones it starts folded (screenshots `private/shots/atelier-*`).
+- First visit: a small "Step N of 3" strip (your photo, a few clothes, first outfit) with progress and the next action; while the sample model is on, it says so.
+- Empty rooms: the Lookbook with no looks offers one action, "Make your first look" (the week planner appears once there are clothes); the closet and Atelier already offer one action each.
+- Waiting: a progress bar that follows the real layers (each measured at 14–18 s), shows about how long is left, never fills before the result, and says you can keep looking around (nothing blocks the house).
+- Before and after: press and hold "Hold: before" to see the original photo on the figure (Enter/Space switch it for keyboards).
+- Chat cards: each outfit suggestion shows the pieces' photos, and the first is marked "Best match".
+- Undo: deleting a piece, a look or a memory shows "Deleted … Undo" for 10 s and puts it back exactly.
+- Tone: no "GPU", "engine", "Space", "score" or "midnight UTC/Pacific" in messages people see; Details says "Made by: main service / free backup".
+- Accessibility: axe-core scan (`scripts/a11y.mjs`) of all five rooms and the closet, looks, data, photo and stylist panels: 0 problems (it found landmark issues, now fixed: panel headers were counted as page banners). Focus rings, labels, keyboard and reduced motion were already in place.
+
 ## Realism results (measured)
 **Try-on (Clothsy)**, sample model `public/samples/sample-person.jpg` (AI-generated, Z-Image-Turbo seed 1000):
 - Striped shirt alone: 16.2 s engine time, upload 0.26 s, download 0.95 s, 900×1600 output. Photoreal; face, hair, trousers and shoes kept; stripes kept; collar changed slightly.

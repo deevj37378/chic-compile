@@ -108,7 +108,7 @@ export async function wearOutfit(
         }),
       onEvent: (e) => {
         const o = getApp().outfit;
-        if (e.type === "step-start") setOutfit({ working: e.index, message: `Layer ${e.index + 1} of ${e.total}: putting on ${e.garment.name}…` });
+        if (e.type === "step-start") setOutfit({ working: e.index, layerStartedAt: Date.now(), message: `Layer ${e.index + 1} of ${e.total}: putting on ${e.garment.name}…` });
         if (e.type === "step-image") {
           anyNew ||= !e.cached;
           const steps = [...o.steps];

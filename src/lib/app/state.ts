@@ -14,6 +14,8 @@ export interface OutfitState {
   steps: TryOnStep[];
   /** index of the layer being made, while running */
   working: number | null;
+  /** when the layer being made started (for the progress bar) */
+  layerStartedAt?: number;
   total: number;
   status: OutfitStatus;
   message: string;
@@ -50,6 +52,8 @@ export interface AppState {
   wardrobe: null | "clothes" | "accessories";
   /** bumped when the visitor touches up their cut-out, so the figure reloads */
   figureRev: number;
+  /** before/after: show the original photo instead of the try-on while held */
+  compareOriginal: boolean;
   lighting: Lighting;
   pointer: Pointer | null;
   /** current scroll stop: 0 hero, 1 plan, 2 closet, 3 atelier, 4 lookbook */
@@ -93,6 +97,7 @@ let state: AppState = {
   turn: 0,
   turnMax: 0,
   figureRev: 0,
+  compareOriginal: false,
   wardrobe: null,
   lookbookTab: "looks",
   lighting: "daylight",

@@ -22,7 +22,7 @@ export const fashn: TryOnEngine = {
   configured: () => process.env.DISABLE_HF !== "1", // a public Space; HF_TOKEN only raises the free GPU allowance
 
   async start(p: StartParams) {
-    if (!("bytes" in p.person) || !("bytes" in p.garment)) throw new EngineError("INVALID_REQUEST", "The backup engine needs the images themselves.", 400);
+    if (!("bytes" in p.person) || !("bytes" in p.garment)) throw new EngineError("INVALID_REQUEST", "The free backup needs the pictures themselves.", 400);
     let data: unknown[];
     try {
       data = await callSpace(
@@ -42,8 +42,8 @@ export const fashn: TryOnEngine = {
       );
     } catch (e) {
       if (e instanceof QuotaError)
-        throw new EngineError("GPU_QUOTA", "The free GPU allowance for the backup engine is used up for today. It resets within 24 hours.", 429);
-      throw new EngineError("UNAVAILABLE", "The backup try-on engine did not answer. Try again in a minute.", 503, true);
+        throw new EngineError("GPU_QUOTA", "The free backup is used up for today. It comes back within 24 hours.", 429);
+      throw new EngineError("UNAVAILABLE", "The free backup did not answer. Try again in a minute.", 503, true);
     }
     const image = await fetchResult(data[0]);
     const result: PollResult = { status: "success", image, contentType: image[0] === 0x89 ? "image/png" : "image/jpeg" };
