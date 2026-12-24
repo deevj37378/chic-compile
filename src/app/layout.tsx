@@ -5,9 +5,16 @@ import "./globals.css";
 const serif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["normal", "italic"], variable: "--serif" });
 const sans = Manrope({ subsets: ["latin"], variable: "--sans" });
 
+const SITE = process.env.SITE_URL ?? (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3200");
+const DESCRIPTION = "Your own clothes, styled by an AI stylist and designer and shown on you, in a 3D home with a closet, an atelier and a lookbook.";
+
 export const metadata: Metadata = {
-  title: "Chic Compile",
-  description: "Walk through your home while an AI designer restyles the clothes you already own, on a 3D you.",
+  metadataBase: new URL(SITE),
+  title: "Chic Compile · your wardrobe, styled on you",
+  description: DESCRIPTION,
+  applicationName: "Chic Compile",
+  openGraph: { title: "Chic Compile", description: DESCRIPTION, type: "website", siteName: "Chic Compile", locale: "en_IN" },
+  twitter: { card: "summary_large_image", title: "Chic Compile", description: DESCRIPTION },
 };
 
 export const viewport: Viewport = {
