@@ -2,6 +2,8 @@
 
 A photorealistic 3D home with three rooms (the Closet, the Atelier and the Lookbook) where an AI stylist plans outfits from the clothes you own and shows them on **you**: your own photo, dressed by a real virtual try-on engine, standing life-size in the Atelier, turning on request. Built for HackTheFashion Global'26 (Styling & Wardrobe track).
 
+![The Atelier, one of the three rooms](docs/atelier.jpg)
+
 **Live:** https://chic-compile.vercel.app · live try-ons need the judges' access code; everything else is open.
 
 Every result is real: a new visitor starts with an empty closet, nothing is mocked, and when a free service is out of quota the app says so and keeps your work.
