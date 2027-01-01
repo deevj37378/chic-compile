@@ -12,7 +12,7 @@ import { FigurePreview } from "./FigurePreview";
 import { Camera } from "./ui/Camera";
 import { personCut, preloadFigureModels } from "@/lib/figure/client";
 
-const PHOTO_CONSENT = 1;
+const PHOTO_CONSENT = 2;
 
 export function PeoplePanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [people, setPeople] = useState<Person[]>([]);
@@ -113,7 +113,7 @@ export function PeoplePanel({ open, onClose }: { open: boolean; onClose: () => v
               <strong>Google Gemini</strong> checks it is a clear, full-length photo of one adult, and the stylist looks at what you are wearing. On the free tier, <strong>Google may use what you send to improve its products.</strong>
             </li>
             <li>
-              <strong>Clothsy AI</strong> makes the try-on images. They keep uploaded photos for up to 24 hours to make the try-on (and delete files within 35 days at the latest).
+              <strong>Clothsy AI</strong> makes the try-on images. They keep your photo, the clothes photo and the result for <strong>90 days</strong>, to check quality and to <strong>train and improve their AI</strong>, then delete them. You can email support@fabricvton.com to have them deleted sooner.
             </li>
             <li>
               <strong>Hugging Face</strong> (the free backup try-on and turning views) only if you choose to use them.

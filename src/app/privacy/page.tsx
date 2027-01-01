@@ -28,7 +28,7 @@ export default function Privacy() {
         <li>
           <strong>Your own photo</strong> is first turned upright, resized to at most 1600 pixels and re-encoded, which removes location and all other hidden
           data. It then goes to <strong>Google Gemini</strong> (to check it shows one adult, full length, clearly) and to <strong>Clothsy AI</strong> (to make
-          the try-on images). Clothsy keeps uploaded images for 24 hours to make try-ons and says it deletes files within 35 days at the latest.
+          the try-on images). Clothsy says it keeps the photo, the clothes photo and the result for 90 days, uses them to check quality and to train and improve its AI, and then deletes them. Deleting an image does not remove what a model has already learned from it. To have yours deleted sooner, email support@fabricvton.com. See <a href="https://clothsyai.fabricvton.com/photos-and-ai" target="_blank" rel="noopener noreferrer">Clothsy’s photo policy</a>.
         </li>
         <li>
           <strong>The stylist</strong> (text or voice) sends your messages, a small picture of what is on screen, a description of the scene and the list of your
