@@ -20,25 +20,31 @@ export async function GET(request: Request) {
       return json({ status: "failed", code: r.code, error: r.message });
     }
     // nobody is ever shown undressed: the result is checked before it leaves the server.
-    // If the check fails or cannot run, the picture is not sent (and no new credit is spent).
+    // If the check says no, the picture is never sent. If the check cannot run right now, the picture
+    // stays at the engine (24 h) and the browser asks again: a finished try-on is not thrown away.
     let ok = false;
+    let unchecked = false;
     try {
       const small = await cleanImage(r.image, { maxSide: 768, minSide: 64, format: "jpeg", quality: 85 });
-      ok = (await checkPerson(small.buf, "result")).ok;
+      const c = await checkPerson(small.buf, "result");
+      ok = c.ok;
+      unchecked = !c.ok && c.reason === "unchecked";
     } catch {
       ok = false;
     }
+    if (unchecked) return json({ status: "pending", checking: true });
     if (!ok) {
       if ((await incr(`refunded:${job}`, 86400)) === 1) await refund("tryon", v);
       return json({ status: "blocked", error: "This result could not be shown." });
     }
+    const next = await r.next; // ran alongside the check
     return json({
       status: "success",
       image: r.image.toString("base64"),
       contentType: r.contentType,
-      nextRef: r.nextRef,
-      nextToken: r.nextRef ? safeRef("person", r.nextRef) : undefined,
-      nextRefExpiresAt: r.nextRefExpiresAt,
+      nextRef: next?.ref,
+      nextToken: next ? safeRef("person", next.ref) : undefined,
+      nextRefExpiresAt: next?.expiresAt,
     });
   } catch (e) {
     if (e instanceof EngineError) return json({ status: "error", error: e.message, code: e.code, retry: e.retryable }, e.status);

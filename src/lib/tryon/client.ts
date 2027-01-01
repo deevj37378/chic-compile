@@ -1,12 +1,14 @@
 /**
  * Try-on in the browser: prepares images, uploads them ahead of time, builds an outfit
  * one layer at a time (bottom, then top, then outer layer), caches every step, polls
- * every 2 seconds, measures how long each part takes and checks each result.
+ * often at first (see pace.ts), measures how long each part takes and checks each result.
  */
 import { localiseReset } from "@/lib/reset";
 import { getApp } from "@/lib/app/state";
-import { garmentTitle } from "./judge";
+import { dressTitle, garmentTitle } from "./judge";
+import { pollDelay } from "./pace";
 import { getMeta, one, patch, put, setMeta } from "../closet/db";
+import { hasPhotoConsent } from "../consent";
 import type { Garment } from "../closet/types";
 import type { Person, Timings, TryOnCheck, TryOnStep } from "../model";
 import { LAYER_ORDER, SLOT_OF, tryOnSlot } from "../outfits/rules";
@@ -139,11 +141,32 @@ async function uploadRef(kind: "person" | "garment", hash: string, blob: () => P
   return r;
 }
 
+/** Live try-ons are possible for this visitor, and they agreed to where photos go. */
+async function mayPrepare() {
+  const q = getApp().quota;
+  return !!q && !q.tryonOff && q.remaining.tryon > 0 && (await hasPhotoConsent());
+}
+
 /** Start uploading the person photo the moment it is chosen, so the first try-on starts sooner. */
-export function preupload(p: Person) {
-  // only when live try-ons are possible for this visitor (otherwise the photo stays here)
-  if (getApp().quota?.tryonOff) return Promise.resolve(null);
+export async function preupload(p: Person) {
+  // otherwise the photo stays here
+  if (!(await mayPrepare())) return null;
   return refFor("person", p.hash, async () => p.prepared).catch(() => null);
+}
+
+/** The same for clothes picked for an outfit: each is checked and uploaded while the visitor is still choosing. */
+export async function prepareGarments(garments: Garment[]) {
+  const wear = garments.filter((g) => tryOnSlot(g.type));
+  if (!wear.length || !(await mayPrepare())) return;
+  await Promise.all(wear.map(async (g) => refFor("garment", await garmentHash(g), () => garmentImage(g), undefined, false, { title: layerTitle(g) }).catch(() => null)));
+}
+
+const slotOf = (g: Garment) => ((g.shop?.pieces ?? 1) > 1 ? "one-piece" : (tryOnSlot(g.type) ?? "top")); // a set shown in one picture (a suit) is tried on as one outfit
+/** The exact garment, e.g. "Navy athletic shorts, above the knee (bottoms)". */
+function layerTitle(g: Garment) {
+  const slot = slotOf(g);
+  if (g.type === "dress" && slot === "one-piece") return dressTitle(g);
+  return `${garmentTitle(g)} (${slot === "one-piece" ? "one-piece" : slot === "bottom" ? "bottoms" : slot === "outer" ? "outer layer, worn over the top" : "top"})`;
 }
 
 /* --------------------------------- one step -------------------------------- */
@@ -157,6 +180,8 @@ interface StartReply {
   error?: string;
 }
 interface PollReply {
+  /** the image is made, but its safety check could not run yet: ask again */
+  checking?: boolean;
   status: "pending" | "success" | "failed" | "error" | "blocked";
   image?: string;
   contentType?: string;
@@ -207,25 +232,30 @@ export async function runStep(inp: StepInput): Promise<{ step: TryOnStep; cached
   const hit = await one<TryOnStep>("tryons", key);
   if (hit) return { step: hit, cached: true };
 
-  // a set shown in one picture (a suit) is tried on as one outfit
-  const slot = (garment.shop?.pieces ?? 1) > 1 ? "one-piece" : tryOnSlot(garment.type) ?? "top";
-  // the exact garment, e.g. "Navy athletic shorts, above the knee (bottoms)"
-  const title = `${garmentTitle(garment)} (${slot === "one-piece" ? "one-piece" : slot === "bottom" ? "bottoms" : slot === "outer" ? "outer layer, worn over the top" : "top"})`;
+  const slot = slotOf(garment);
+  const title = layerTitle(garment);
   const t0 = performance.now();
   let reply: StartReply;
   let uploadMs = 0;
   const idem = (await sha256(`${key}|${uid()}`)).slice(0, 40);
 
-  if (engine === "clothsy") {
+  // a try-on that was started but never shown (the page closed, the check was busy) is picked up again, free
+  const jobKey = `job:${key}`;
+  const kept = engine === "clothsy" ? await getMeta<{ job: string; at: number } | null>(jobKey).catch(() => null) : null;
+
+  if (kept && Date.now() - kept.at < 20 * 3600_000) {
+    reply = { job: kept.job, status: "pending" };
+  } else if (engine === "clothsy") {
     const tu = performance.now();
     const startWith = async (force: boolean) => {
-      const personRef =
+      // both pictures are checked and uploaded at the same time
+      const person$ =
         inp.base.kind === "person"
-          ? await refFor("person", person.hash, async () => person.prepared, signal, force)
+          ? refFor("person", person.hash, async () => person.prepared, signal, force)
           : inp.base.step.nextRef && inp.base.step.nextToken && !force && Date.parse(inp.base.step.nextRefExpiresAt ?? "") - Date.now() > 20 * 60_000
             ? { ref: inp.base.step.nextRef, token: inp.base.step.nextToken }
-            : await refFor("person", inp.base.step.key, async () => (inp.base.kind === "step" ? inp.base.step.image : person.prepared), signal, force, { source: "result" });
-      const gRef = await refFor("garment", gHash, () => garmentImage(garment), signal, force, { title });
+            : refFor("person", inp.base.step.key, async () => (inp.base.kind === "step" ? inp.base.step.image : person.prepared), signal, force, { source: "result" });
+      const [personRef, gRef] = await Promise.all([person$, refFor("garment", gHash, () => garmentImage(garment), signal, force, { title })]);
       uploadMs = Math.round(performance.now() - tu);
       return call<StartReply>("/api/tryon/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ engine, person: { ref: personRef.ref, token: personRef.token }, garment: { ref: gRef.ref, token: gRef.token }, title, slot, key: idem, consent: true }) }, signal);
     };
@@ -236,6 +266,7 @@ export async function runStep(inp: StepInput): Promise<{ step: TryOnStep; cached
       if (e instanceof TryOnError && (e.code === "INVALID_IMAGE_ID" || e.status === 410)) reply = await startWith(true);
       else throw e;
     }
+    if (reply.status === "pending") await setMeta(jobKey, { job: reply.job, at: Date.now() }).catch(() => {});
   } else {
     const baseBlob = inp.base.kind === "person" ? person.prepared : inp.base.step.image;
     reply = await call<StartReply>(
@@ -258,17 +289,22 @@ export async function runStep(inp: StepInput): Promise<{ step: TryOnStep; cached
   } else {
     const deadline = Date.now() + 180_000;
     let transient = 0;
-    while (!image) {
-      await sleep(2000, signal);
+    let checking = false;
+    for (let n = 0; !image; n++) {
+      await sleep(checking ? 5000 : pollDelay(n), signal);
+      if (checking && Date.now() > deadline - 90_000) throw new TryOnError("The try-on is finished, but the safety check is busy. Press Try again in a minute: it carries on from here and uses no new try-on.", "CHECK_BUSY", true);
       if (Date.now() > deadline) throw new TryOnError("The try-on is taking much longer than usual. It may still finish; try again in a minute (you will not be charged twice).", "TRYON_TIMEOUT", true);
       let p: PollReply;
       try {
         p = await call<PollReply>(`/api/tryon/status?job=${encodeURIComponent(reply.job)}`, { cache: "no-store" }, signal);
       } catch (e) {
         if (e instanceof TryOnError && e.retry && ++transient < 5) continue;
+        if (e instanceof TryOnError && e.code === "NOT_FOUND") await setMeta(jobKey, null).catch(() => {});
         throw e;
       }
+      checking = !!p.checking;
       if (p.status === "pending") continue;
+      if (p.status !== "error") await setMeta(jobKey, null).catch(() => {});
       if (p.status === "blocked") throw new TryOnError(BLOCKED_RESULT, "BLOCKED");
       if (p.status !== "success" || !p.image) throw new TryOnError(p.error ?? "The try-on did not work.", p.code ?? "TRYON_FAILED", p.status === "error");
       contentType = p.contentType ?? contentType;
@@ -328,6 +364,17 @@ export function layerOrder(garments: Garment[]) {
   return { wear, extras };
 }
 
+/** The garments whose layer is not in the cache yet (only those need uploading). */
+async function newPieces(person: Person, wear: Garment[]) {
+  const out: Garment[] = [];
+  let base = person.hash;
+  for (const g of wear) {
+    base = await stepKey("clothsy", base, await garmentHash(g));
+    if (!(await one<TryOnStep>("tryons", base))) out.push(g);
+  }
+  return out;
+}
+
 export type OutfitEvent =
   | { type: "step-start"; index: number; garment: Garment; total: number }
   | { type: "step-image"; index: number; step: TryOnStep; cached: boolean; elapsedMs: number }
@@ -366,6 +413,8 @@ export async function runOutfit(opts: {
   const { wear } = layerOrder(opts.garments);
   if (!wear.length) throw new TryOnError("Pick at least one garment to wear (shoes and bags are shown beside you).", "NO_GARMENTS");
   const t0 = performance.now();
+  // later layers' clothes get ready while the first layer is made
+  if (engine === "clothsy") void newPieces(person, wear).then(prepareGarments).catch(() => {});
   let firstImageMs: number | undefined;
   const steps: TryOnStep[] = [];
   const attempts = new Map<number, number>();

@@ -9,6 +9,7 @@ import { getStop, setProgress, subscribe, tour } from "@/lib/progress";
 import { ClosetPanel } from "./closet/ClosetPanel";
 import { openWardrobe, WardrobeCaptions } from "./Wardrobe";
 import { PeoplePanel } from "./PeoplePanel";
+import { Showcase } from "./Showcase";
 import { UndoToast } from "./UndoToast";
 import { AtelierCard } from "./AtelierCard";
 import { LookbookPanel, ComparePanel } from "./LookbookPanel";
@@ -172,9 +173,11 @@ export default function Experience() {
       window.removeEventListener("offline", net);
     };
   }, []);
+  // as soon as try-ons are possible (also right after the access code is entered), get the photo ready
+  const canTry = !!quota && !quota.tryonOff && quota.remaining.tryon > 0;
   useEffect(() => {
-    if (person) preupload(person);
-  }, [person]);
+    if (person && canTry) void preupload(person);
+  }, [person, canTry]);
   useEffect(() => {
     if (personId !== person?.id) listPeople().then((ps) => setPerson(ps.find((p) => p.id === personId) ?? null));
   }, [personId, person?.id]);
@@ -291,6 +294,7 @@ export default function Experience() {
         </p>
       )}
 
+      <Showcase hidden={stop !== 0 || !!panel} />
       <section className="hero" aria-label="Welcome" aria-hidden={stop !== 0}>
         <p className="hero-kicker">Your wardrobe, at home in 3D</p>
         <h1>

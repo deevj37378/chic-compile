@@ -16,6 +16,7 @@ Every asset, model, service and library Chic Compile uses, with its source and l
 | Asset | Source | Licence |
 | --- | --- | --- |
 | Sample model (`public/samples/sample-person.jpg`) | AI-generated with **Z-Image-Turbo** (Tongyi-MAI) on its free Hugging Face Space, seed 1000. Prompt in `pipeline/generate_person.py`. Not a real person; always labelled "Sample model (AI-generated)". | Model: Apache-2.0, no restriction on generated images |
+| Opening-screen try-on (`public/showcase`) | The sample model wearing three CC0 clothes photos, made with Clothsy AI through this app on 1 Jan 2027 (`scripts/measure-tryons.mjs`). Always labelled as AI-generated. | AI-generated |
 | Test people (not shipped, kept in the git-ignored `private/`) | AI-generated with **FLUX.2 [klein] 4B** run locally through mflux | Apache-2.0 |
 
 ## Try-on, turning and the AI team

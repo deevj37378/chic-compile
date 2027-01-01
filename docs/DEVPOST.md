@@ -18,8 +18,10 @@ Most of us wear a small part of what we own, and the rest waits for "the right o
 - **The Lookbook**: saved looks hang in frames; the week board shows what you planned, with the forecast.
 
 ## Numbers (measured, real services)
-- Try-on per garment: **14–18 s** (Clothsy), four different people, five garments.
-- First new image on screen: **19.9 s** (shirt over jeans), **25.2 s** (dress).
+- First new image on screen: **7.2 s** median, 6.5–8.6 s over five outfits (1 Jan, production build on a laptop, photo and clothes uploaded as they are picked).
+- Three-piece outfit, made and checked: **29.7 s** and **38.3 s**.
+- Right first time: **7 of 9** measured garments. Both failures were the same dress, made as a tunic over trousers. We fixed how dresses are described, and it has come out right since (5 of 5).
+- On the live site on 24 Dec, before this work: 35.0 s (the uncut run in the video).
 - Same look again: **instant, no credit** (every step is cached).
 - Accuracy check: **1.4–3.3 s** per layer. Correct results score 91–100; a wrong garment scores 47 and fails; a different person scores 0–10 on the face.
 - Live voice: session ready **2.1 s**, first audio **2.6 s**.

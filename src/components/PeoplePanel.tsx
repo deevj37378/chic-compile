@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { getMeta, onStoreChange, setMeta } from "@/lib/closet/db";
+import { onStoreChange } from "@/lib/closet/db";
 import type { Person } from "@/lib/model";
 import { checkPhoto, deletePerson, listPeople, loadSample, makePerson, SAMPLE_LABEL, savePerson, setCurrentPerson } from "@/lib/people";
+import { givePhotoConsent, hasPhotoConsent } from "@/lib/consent";
 import { preupload } from "@/lib/tryon/client";
 import { setApp, useApp } from "@/lib/app/state";
 import { clearOutfit } from "@/lib/app/outfit";
@@ -12,7 +13,6 @@ import { FigurePreview } from "./FigurePreview";
 import { Camera } from "./ui/Camera";
 import { personCut, preloadFigureModels } from "@/lib/figure/client";
 
-const PHOTO_CONSENT = 2;
 
 export function PeoplePanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [people, setPeople] = useState<Person[]>([]);
@@ -42,7 +42,7 @@ export function PeoplePanel({ open, onClose }: { open: boolean; onClose: () => v
   }, []);
   useEffect(() => {
     refresh();
-    getMeta<number>("photo-consent").then((v) => setConsented(v === PHOTO_CONSENT));
+    hasPhotoConsent().then(setConsented);
     return onStoreChange((s) => s === "people" && refresh());
   }, [refresh]);
   // consent given before: get the figure models ready while the visitor picks a photo
@@ -133,7 +133,7 @@ export function PeoplePanel({ open, onClose }: { open: boolean; onClose: () => v
               className="btn btn-primary"
               disabled={!tick1 || !tick2}
               onClick={async () => {
-                await setMeta("photo-consent", PHOTO_CONSENT);
+                await givePhotoConsent();
                 setConsented(true);
                 preloadFigureModels();
               }}
@@ -148,7 +148,7 @@ export function PeoplePanel({ open, onClose }: { open: boolean; onClose: () => v
             <button
               className="btn"
               onClick={async () => {
-                await setMeta("photo-consent", PHOTO_CONSENT);
+                await givePhotoConsent();
                 setConsented(true);
                 add(await loadSample(), { sample: true, name: "sample" });
               }}

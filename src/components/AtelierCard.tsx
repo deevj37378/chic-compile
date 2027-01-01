@@ -7,6 +7,7 @@ import { LIGHTING_LABEL, type Lighting } from "@/lib/model";
 import { SLOT_OF, tryOnSlot } from "@/lib/outfits/rules";
 import { setApp, useApp } from "@/lib/app/state";
 import { cancelOutfit, clearOutfit, decideBadLayer, markWorn, saveLook, wearOutfit } from "@/lib/app/outfit";
+import { prepareGarments } from "@/lib/tryon/client";
 import { askStylist } from "./ui/events";
 import { onTurnStatus, startTurnaround, turnStatus, TURN_ANGLES } from "@/lib/figure/turnaround";
 import { useBlobUrl } from "./ui/useBlobUrl";
@@ -88,6 +89,7 @@ export function AtelierCard() {
 
   const toggle = (id: string) => {
     const g = byId.get(id)!;
+    if (!sel.includes(id)) void prepareGarments([g]); // ready by the time Try on is pressed
     setSel((cur) => {
       if (cur.includes(id)) return cur.filter((x) => x !== id);
       const slot = SLOT_OF[g.type];
@@ -338,8 +340,8 @@ function BeforeAfter() {
   );
 }
 
-/** A layer usually takes 14–18 s (measured); the bar follows the real layers and never fills before the result. */
-const LAYER_MS = 18000;
+/** A layer usually takes 7–9 s (measured 1 Jan 2027), plus its checks; the bar follows the real layers and never fills before the result. */
+const LAYER_MS = 12000;
 function TryOnProgress({ done, total, startedAt }: { done: number; total: number; startedAt?: number }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {

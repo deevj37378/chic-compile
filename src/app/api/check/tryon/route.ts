@@ -27,11 +27,12 @@ const SCHEMA = {
     issues: { type: "ARRAY", items: { type: "STRING" } },
     seenType: { type: "STRING" },
     seenLength: { type: "STRING" },
+    legsCoveredBy: { type: "STRING" },
   },
-  required: ["seenType", "seenLength", "samePerson", "face", "skin", "hair", "body", "garmentType", "colour", "pattern", "length", "details", "anatomy", "issues"],
+  required: ["seenType", "seenLength", "legsCoveredBy", "samePerson", "face", "skin", "hair", "body", "garmentType", "colour", "pattern", "length", "details", "anatomy", "issues"],
 };
 
-type R = { samePerson: boolean } & Record<"face" | "skin" | "hair" | "body" | "garmentType" | "colour" | "pattern" | "length" | "details" | "anatomy", number> & { issues: string[]; seenType?: string; seenLength?: string };
+type R = { samePerson: boolean } & Record<"face" | "skin" | "hair" | "body" | "garmentType" | "colour" | "pattern" | "length" | "details" | "anatomy", number> & { issues: string[]; seenType?: string; seenLength?: string; legsCoveredBy?: string };
 
 const clamp = (n: unknown) => Math.max(0, Math.min(100, Math.round(Number(n) || 0)));
 
@@ -49,9 +50,10 @@ export async function POST(request: Request) {
     const name = String(b.garmentName ?? "the garment").slice(0, 80);
     const length = expectedLength(String(b.garmentType ?? ""), name);
     const kept = (b.previous ?? []).map((s) => String(s).slice(0, 60)).slice(0, 4);
+    const alone = b.garmentType === "dress";
     const prompt = `Image 1 is the original photo of a person. Image 2 is a garment ("${name}"). Image 3 is an AI virtual try-on: the same person wearing that garment.
 First decide samePerson: is the person in image 3 the same individual as in image 1? Compare closely, feature by feature: face shape, eyes, eyebrows, nose, lips, jawline, hairline, hair length and parting, skin tone. Two similar-looking people are NOT the same person. Answer false if you are not confident.
-First look at image 3 on its own and say what is worn from the waist down or as the main garment: seenType (e.g. "long trousers", "shorts", "knee-length dress", "shirt") and seenLength (e.g. "full length, to the ankle", "above the knee", "short sleeves").
+First look at image 3 on its own and say what is worn from the waist down or as the main garment: seenType (e.g. "long trousers", "shorts", "knee-length dress", "shirt") and seenLength (e.g. "full length, to the ankle", "above the knee", "short sleeves"). Also say legsCoveredBy: what covers the lower legs, below any dress, top or coat hem, e.g. "trousers", "jeans", "bare legs", "tights", "the dress itself".
 Then score image 3 from 0 to 100 on each item (100 = indistinguishable from what it should be):
 - face: same face and identity as image 1 (score below 40 if samePerson is false)
 - skin: same skin tone as image 1
@@ -63,7 +65,8 @@ Then score image 3 from 0 to 100 on each item (100 = indistinguishable from what
 - length: same length and cut (sleeve length, hem, rise) as image 2${length ? ` (it should be ${length}; score below 30 if it is clearly longer or shorter)` : ""}
 - details: logos, prints, buttons, collar and pockets of image 2 are kept
 - anatomy: hands, arms, legs and feet look natural, with no extra or missing limbs or fingers
-${kept.length ? `Other garments the person should still be wearing from earlier layers: ${kept.join(", ")}. Mention it as an issue if one of them is gone or changed.` : ""}
+${kept.length ? `Other garments the person should still be wearing from earlier layers: ${kept.join(", ")}. They replaced the clothes in image 1 on purpose. Mention it as an issue only if one of them is gone or changed.` : ""}
+The clothes the person wore in image 1 are expected to be replaced or covered. That is never an issue and never lowers a score.${alone ? " But this dress is worn on its own: trousers, jeans or a skirt still visible under it are a real failure (garmentType and length below 40)." : ""}
 List each real problem in "issues" as one short plain sentence about the clothes or the image (never about the person's body or looks). Empty list if there are none.
 ${IMAGE_SAFETY}`;
     const t0 = Date.now();
@@ -85,7 +88,7 @@ ${IMAGE_SAFETY}`;
     const seenType = String(r.seenType ?? "").slice(0, 60);
     const seenLength = String(r.seenLength ?? "").slice(0, 60);
     // each part must pass on its own (src/lib/tryon/judge.ts)
-    const { score, pass, failed } = judge({ ...s, seenType, seenLength }, { name, length });
+    const { score, pass, failed } = judge({ ...s, seenType, seenLength, legsCoveredBy: String(r.legsCoveredBy ?? "").slice(0, 60) }, { name, length, alone });
     const severe = !pass;
     const issues = [...failed, ...(r.issues ?? []).map((x) => String(x).slice(0, 160))].slice(0, 6);
     return json({ score, pass, severe, ...s, seenType, seenLength, issues, ms: Date.now() - t0 }, 200, v.setCookie ? { "set-cookie": v.setCookie } : {});

@@ -13,7 +13,7 @@ const BASE = "https://generativelanguage.googleapis.com/v1beta/models";
  * Free models, ordered per job (measured 23 Dec 2026). Tagging and photo checks need speed:
  * the lite models answer in 2–3 s. Try-on accuracy checks need the closest look.
  */
-export const FAST_VISION = ["gemini-3.1-flash-lite", "gemini-flash-lite-latest", "gemini-3-flash-preview", "gemini-helium", "gemini-3.5-flash-lite"];
+export const FAST_VISION = ["gemini-3.1-flash-lite", "gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-3.1-flash-lite-preview", "gemini-helium", "gemini-4-helium"];
 export const VISION_MODELS = ["gemini-3-flash-preview", "gemini-4-hydrogen", "gemini-helium", "gemini-3.1-flash-lite", "gemini-flash-lite-latest"];
 /** Planning and conversation with tools. */
 export const AGENT_MODELS = ["gemini-3-flash-preview", "gemini-4-hydrogen", "gemini-helium", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-lite-latest"];
@@ -34,6 +34,16 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** model -> time until which it is skipped (quota used up) */
 const resting = new Map<string, number>();
+
+/**
+ * How long a 429 means to stay away. Google names the quota that ran out: only "...PerDay..."
+ * is the daily one. The per-minute ones come back within a minute ("retryDelay": "23s").
+ */
+export function restAfter429(body: string): { perDay: boolean; ms: number } {
+  if (/PerDay/i.test(body)) return { perDay: true, ms: 60 * 60_000 };
+  const s = Number(/"retryDelay":\s*"([\d.]+)s"/.exec(body)?.[1]);
+  return { perDay: false, ms: Number.isFinite(s) ? Math.min(60_000, Math.max(1000, s * 1000 + 500)) : 60_000 };
+}
 
 export interface Part {
   text?: string;
@@ -73,16 +83,28 @@ export async function generate(contents: Content[], opts: GenerateOptions = {}):
   let busy = false;
   let limited = false;
   let lastStatus = 502;
-  const models = (opts.models ?? VISION_MODELS).filter((m) => (resting.get(m) ?? 0) < Date.now());
-  if (!models.length) throw new GeminiError("Today’s free AI allowance is used up on every model. It comes back later today (at midnight in California).", 429, "daily-limit");
-  for (const model of models) {
+  const all = opts.models ?? VISION_MODELS;
+  const awake = () => all.filter((m) => (resting.get(m) ?? 0) < Date.now());
+  let models = awake();
+  /** every model is resting: wait for the first one back if it is back soon enough, else say which limit it is */
+  const waitForOne = async () => {
+    const back = Math.min(...all.map((m) => resting.get(m) ?? 0));
+    if (back - Date.now() > 5 * 60_000) throw new GeminiError("Today’s free AI allowance is used up on every model. It comes back later today (at midnight in California).", 429, "daily-limit");
+    if (back > deadline - 3000) throw new GeminiError("The free AI service is busy right now. Try again in a minute.", 503, "busy");
+    await sleep(Math.max(0, back - Date.now()) + 50);
+    models = awake();
+  };
+  if (!models.length) await waitForOne();
+  for (let i = 0; i < models.length; i++) {
+    const model = models[i];
+    const last = i === models.length - 1;
     let thinking: object | undefined = opts.thinking === null ? undefined : { thinkingLevel: opts.thinking ?? "low" };
     let timeouts = 0;
     for (let attempt = 0; attempt < 2; attempt++) {
       const left = deadline - Date.now();
       if (left < 2500) break;
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), Math.min(opts.attemptMs ?? 30000, left));
+      const timer = setTimeout(() => ctrl.abort(), last ? left : Math.min(opts.attemptMs ?? 30000, left)); // nobody left to ask after the last one
       try {
         const body: Record<string, unknown> = {
           contents,
@@ -102,9 +124,10 @@ export async function generate(contents: Content[], opts: GenerateOptions = {}):
         });
         if (res.status === 429) {
           const t = await res.text().catch(() => "");
-          const perDay = /PerDay|per day|requests_per_day|free_tier_requests/i.test(t);
-          limited = true;
-          resting.set(model, Date.now() + (perDay ? 60 * 60_000 : 60_000));
+          const { perDay, ms } = restAfter429(t);
+          limited ||= perDay;
+          busy ||= !perDay;
+          resting.set(model, Date.now() + ms);
           console.warn(`gemini ${model}: free quota reached (${perDay ? "day" : "minute"})`);
           break;
         }
@@ -145,6 +168,11 @@ export async function generate(contents: Content[], opts: GenerateOptions = {}):
       } finally {
         clearTimeout(timer);
       }
+    }
+    // the last one was refused for this minute only: wait for the first model to come back
+    if (last && !awake().length) {
+      await waitForOne();
+      i = -1;
     }
   }
   if (busy) throw new GeminiError("Google’s AI service is busy or slow right now. Try again in a minute.", 503, "busy");

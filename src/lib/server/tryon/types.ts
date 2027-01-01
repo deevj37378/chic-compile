@@ -22,9 +22,8 @@ export type PollResult =
       /** the result exactly as the engine returned it (keeps any built-in AI label) */
       image: Buffer;
       contentType: string;
-      /** id of the result re-uploaded to the engine, ready to be the person for the next layer */
-      nextRef?: string;
-      nextRefExpiresAt?: string;
+      /** the result re-uploaded to the engine (under way), ready to be the person for the next layer */
+      next?: Promise<{ ref: string; expiresAt: string } | null>;
     };
 
 export interface TryOnEngine {

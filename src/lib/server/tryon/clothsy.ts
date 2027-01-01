@@ -99,16 +99,9 @@ export const clothsy: TryOnEngine = {
     const image = Buffer.from(await res.arrayBuffer());
     const contentType = res.headers.get("content-type")?.split(";")[0] || (image[0] === 0x89 ? "image/png" : "image/jpeg");
     // re-upload now (free), so the next layer of the outfit can start without another round trip
-    let nextRef: string | undefined;
-    let nextRefExpiresAt: string | undefined;
-    try {
-      const up = await clothsy.upload!({ buf: image, type: contentType === "image/png" ? "image/png" : "image/jpeg" }, "person");
-      nextRef = up.ref;
-      nextRefExpiresAt = up.expiresAt;
-    } catch {
-      /* the browser uploads it again if needed */
-    }
-    return { status: "success", image, contentType, nextRef, nextRefExpiresAt };
+    // (if it fails, the browser uploads it again when needed)
+    const next = clothsy.upload!({ buf: image, type: contentType === "image/png" ? "image/png" : "image/jpeg" }, "person").catch(() => null);
+    return { status: "success", image, contentType, next };
   },
 };
 

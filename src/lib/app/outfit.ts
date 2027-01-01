@@ -8,6 +8,7 @@ import { SLOT_OF, today } from "../outfits/rules";
 import { all, del, getMeta, listGarments, one, put, setMeta } from "../closet/db";
 import type { Garment } from "../closet/types";
 import type { DayPlan, Look, Person, TryOnStep } from "../model";
+import { hasPhotoConsent } from "../consent";
 import { listPeople } from "../people";
 import { layerOrder, runOutfit, TryOnError } from "../tryon/client";
 import { emptyOutfit, getApp, refreshQuota, setApp, setOutfit, subscribeApp } from "./state";
@@ -76,6 +77,11 @@ export async function wearOutfit(
   const engine = opts.engine ?? "clothsy";
   const offMsg = tryonOffMessage();
   if (engine === "clothsy" && offMsg && (await newStepsNeeded(person, wear, engine)) > 0) return { ok: false, message: offMsg };
+  // what happens to photos changed since this visitor agreed: ask again before sending anything
+  if (!(await hasPhotoConsent()) && (await newStepsNeeded(person, wear, engine)) > 0) {
+    setApp({ panel: "people" });
+    return { ok: false, message: "Where your photo goes has changed. Please read it and agree in the photo panel, then try again." };
+  }
   if (engine === "clothsy" && left !== null && !offMsg) {
     const need = await newStepsNeeded(person, wear, engine);
     if (need > 0 && left < need) {

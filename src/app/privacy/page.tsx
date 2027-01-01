@@ -23,7 +23,8 @@ export default function Privacy() {
       <ul>
         <li>
           <strong>Photos of your clothes</strong> go to <strong>Google’s Gemini API</strong> to find each garment and suggest its name, type and colour. Backgrounds
-          are removed on your device. You can choose to tag clothes yourself instead, and then nothing is sent.
+          are removed on your device. You can choose to tag clothes yourself instead, and then nothing is sent
+          for tagging. Clothes you pick for a try-on also go to Gemini for a safety check and to <strong>Clothsy AI</strong>.
         </li>
         <li>
           <strong>Your own photo</strong> is first turned upright, resized to at most 1600 pixels and re-encoded, which removes location and all other hidden

@@ -17,13 +17,14 @@ Every result is real: a new visitor starts with an empty closet, nothing is mock
 5. **Turning.** Ask it to turn and two side views are made; the far side is their mirror image. Drag, swipe or use the arrow keys, up to ±90°. Turning runs on Hugging Face GPUs and is switched off on the public site for now.
 6. **Keep it.** Save looks (they hang in frames in the Lookbook), plan days on the week board with the forecast, mark what you wore, see cost per wear and what has not been worn in 90 days, and find out what to buy next, counted in new outfits, with real in-stock products from listed Indian shops. Ask for something you don't own ("a black suit for a wedding, budget ₹10,000") and it searches the shops in the same reply; when no suit is for sale it offers a blazer and matching trousers, labelled as not a set.
 
-## Measured (23 Dec 2026, real services)
+## Measured (real services; try-ons on 1 Jan 2027, the rest 23–24 Dec 2026)
 
 | What | Result |
 | --- | --- |
-| Try-on, one garment (Clothsy) | 14.2–17.6 s engine time across 4 people and 5 garments |
-| First new image on screen in the app | 19.9 s (shirt + jeans), 25.2 s (dress) |
-| Two-layer outfit (jeans, then shirt) | about 43 s; the jeans stay under the untucked shirt |
+| Try-on, one garment (Clothsy) | median 7.2 s, range 6.5–8.6 s (9 try-ons of the sample model, 7 garments). On 23 Dec: 14.2–17.6 s |
+| First new image on screen in the app | median 7.2 s, range 6.5–8.6 s (5 outfits), with the photo and clothes uploaded as they are picked |
+| Three-piece outfit, made and checked | 29.7 s and 38.3 s |
+| Right first time | 7 of 9. Both failures were the same dress, made as a tunic over the trousers; the title now states its length, and it has come out right since (5 of 5) |
 | The same outfit again | instant, 0 credits (every step is cached on the device) |
 | Accuracy check (Gemini, free) | 1.4–3.3 s per layer; correct results 91–100/100; a wrong garment scores 47 and fails; a different person scores face 0–10 and is retried |
 | Turning view (FLUX.2 klein 4B) | 22–44 s per view, 2 views per look |
@@ -32,7 +33,7 @@ Every result is real: a new visitor starts with an empty closet, nothing is mock
 | Your figure, clean browser (24 Dec) | 28 s including the first-time 149 MB model download; about 3 s afterwards |
 | Shop search, black suit (24 Dec) | 20 s with fresh feeds, then from cache |
 
-The try-on numbers were measured on 23 Dec. Every try-on shows its own numbers in the Atelier: time to the first new image, time to the final look, the match score and the engine.
+The 1 Jan try-ons ran through a production build on a laptop with `scripts/measure-tryons.mjs`; the public site adds its own network time (35.0 s on 24 Dec, before this work). Every try-on shows its own numbers in the Atelier: time to the first new image, time to the final look, the match score and the engine.
 
 Honest limits: the try-on and the turning views are AI-generated visualisations, not proof of fit. Turning stops at ±90° because the model does not make a reliable back view. In the mirrored side, details on one side of an outfit (a breast pocket, a logo, a side parting) swap sides.
 
@@ -76,7 +77,7 @@ Output goes to `rooms/`: one GLB per room, a baked light map and colour map, and
 ## How it is built
 
 - **Next.js 16** (App Router) with **three.js** and **@react-three/fiber**; the camera follows the scroll with GSAP.
-- **Try-on**: one server interface with two engines, Clothsy (main) and FASHN VTON 1.5 (backup). Photos are uploaded ahead of time and reused for 24 hours; results are polled every 2 s; each layer is cached by its inputs.
+- **Try-on**: one server interface with two engines, Clothsy (main) and FASHN VTON 1.5 (backup). Photos are uploaded ahead of time and reused for 24 hours; results are polled every 1.2–3 s; each layer is cached by its inputs.
 - **Stylist**: a planning loop on Gemini with real tools (weather, closet search, outfit building in code, try-on, planner, memory). Voice uses the Gemini Live API over WebSocket with short-lived tokens.
 - **Your data** stays in your browser (IndexedDB): photos, closet, looks, plans and memory. Export, import and delete it all in one click. The server keeps nothing.
 - **Limits** per visitor, per IP and per day protect the free credits; set Upstash Redis variables to make them survive restarts and hold across server instances.
